@@ -47,6 +47,28 @@ python -m sstream.cli path/to/model.stl --preset preview --report --out results
 With `--report`, `results/` also gets `report.pdf` (summary, setup, forces,
 field slices, streamlines, limitations) plus `figures/*.png`.
 
+## What a report looks like
+
+Every run produces a self-contained PDF: setup and mesh diagnostics, force
+coefficients with convergence traces, velocity/density slices on three
+planes, 3D streamlines, and an explicit limitations page.
+
+**Sphere (validation case)**
+
+![Sphere report cover](docs/images/sphere_cover.png)
+![Sphere velocity slices](docs/images/sphere_slices.png)
+![Sphere streamlines](docs/images/sphere_streamlines.png)
+
+**Ahmed-style box (generated model)**
+
+![Ahmed-style box cover](docs/images/ahmed_cover.png)
+![Ahmed-style box streamlines](docs/images/ahmed_streamlines.png)
+
+**JWST (custom mesh demo)**
+
+![JWST cover](docs/images/jwst_cover.png)
+![JWST slices](docs/images/jwst_slices.png)
+
 Outputs under `results/`:
 - `results.json` — Cd, Cl, Reynolds, timings, convergence metrics
 - `report.txt` — plain-text summary with honest limits
