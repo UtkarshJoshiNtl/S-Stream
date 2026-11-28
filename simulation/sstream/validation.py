@@ -159,7 +159,7 @@ def run_cylinder_validation(
         tau=tau,
         smagorinsky=0.0,
         inlet_speed=speed,
-        outlet_mode="zero_gradient",
+        outlet_mode="fixed_density",
         periodic=(False, True, True),
         device=device,
     )

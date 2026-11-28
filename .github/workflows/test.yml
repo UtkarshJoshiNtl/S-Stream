@@ -26,4 +26,5 @@ jobs:
           pip install -e ./simulation
           pip install pytest
       - name: Run tests
-        run: python -m pytest simulation/tests
+        # Slow GPU regression tests need a CUDA device; CI runners are CPU-only.
+        run: python -m pytest simulation/tests -m "not slow"

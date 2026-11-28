@@ -74,6 +74,9 @@ class SolvePlan:
     placement: dict | None = None
     wall_modes: dict[str, str] | None = None
     moving_wall_speed: float | None = None
+    # Advect the passive dye every step.  Only the figure path reads it, so
+    # headless coefficient runs can skip the extra kernel entirely.
+    dye: bool = True
 
     def __post_init__(self) -> None:
         if self.mask.dimensions != self.tunnel.grid_shape:
@@ -125,6 +128,15 @@ class SolveResult:
     warnings: list[str] = field(default_factory=list)
     freestream_lattice: float = 0.0
     freestream_probe_x: int = 0
+    freestream_lattice_secondary: float = 0.0
+    freestream_probe_x_secondary: int = 0
+    blockage: float = 0.0
+    sample_steps: list[int] = field(default_factory=list)
+    # Optional surface mesh (placed/oriented, tunnel metres) for report
+    # cover pages.  Populated by the CLI; None for headless/library runs.
+    mesh_points: np.ndarray | None = None
+    mesh_faces: np.ndarray | None = None
+    mesh_stats: dict | None = None
 
     @property
     def cells(self) -> int:
@@ -223,14 +235,24 @@ def run_case(
     )
     solver.initialize(ux=u_lattice)
 
-    stripe = max(3, min(shape[1], shape[2]) // 8)
-    dye = DyeField(shape, solver.device, stripe=stripe, decay=0.99995)
+    # Wider stripes survive the semi-Lagrangian numerical diffusion further
+    # downstream, so the dye panel stays informative past the inlet region.
+    stripe = max(3, min(shape[1], shape[2]) // 6)
+    dye = (
+        DyeField(shape, solver.device, stripe=stripe, decay=0.99995)
+        if plan.dye
+        else None
+    )
 
     steps = max(1, int(preset.steps))
     start = steps // 2
     sample_every = max(1, (steps - start) // 160)
     x_probe = freestream_probe_x(plan.mask.solid)
-    drag, lift, lateral, probe_speeds = [], [], [], []
+    # A second probe one body length upstream (vs 1.5 for the primary) gives a
+    # cheap streamwise-sensitivity check on the measured freestream.
+    x_probe2 = freestream_probe_x(plan.mask.solid, upstream_body_lengths=1.0)
+    drag, lift, lateral, probe_speeds, probe_speeds2 = [], [], [], [], []
+    sample_steps: list[int] = []
     clock = time.perf_counter()
     warm = min(WARMUP_STEPS, steps)
     warmup_mlups = 0.0
@@ -266,7 +288,8 @@ def run_case(
     def do_step(step: int) -> bool:
         nonlocal mach_tripped, snap_bytes_written, snap_files_written, converged_step
         solver.step()
-        dye.step(solver.u, solver.solid)
+        if dye is not None:
+            dye.step(solver.u, solver.solid)
         if snap_dir is not None and step in snap_set:
             snap_bytes_written += write_velocity(
                 snap_dir, step, solver.u.numpy(), plan.snapshot_dtype,
@@ -279,6 +302,8 @@ def run_case(
             lateral.append(force[1])
             lift.append(force[2])
             probe_speeds.append(solver.plane_speed(x_probe))
+            probe_speeds2.append(solver.plane_speed(x_probe2))
+            sample_steps.append(step)
             if _check_convergence():
                 converged_step = step
                 check()
@@ -333,7 +358,7 @@ def run_case(
     velocity = solver.velocity()
     density = solver.density()
     curl = fields.vorticity(velocity, tunnel.grid_spacing)
-    dye_field = dye.numpy()
+    dye_field = dye.numpy() if dye is not None else np.zeros(shape, dtype=np.float32)
 
     area = fields.frontal_area(plan.mask.solid, tunnel.grid_spacing)
     # Cd uses the *measured* freestream at the upstream probe, averaged over
@@ -343,6 +368,9 @@ def run_case(
     u_ref = float(np.mean(probe_speeds)) if probe_speeds else u_lattice
     if not np.isfinite(u_ref) or u_ref <= 0.0:
         u_ref = u_lattice
+    u_ref2 = float(np.mean(probe_speeds2)) if probe_speeds2 else u_ref
+    if not np.isfinite(u_ref2) or u_ref2 <= 0.0:
+        u_ref2 = u_ref
     u_ref_physical = u_ref * units.dx / units.dt
     dynamic_pressure_ref = 0.5 * fluid.density * u_ref_physical**2
     scale = fluid.density * units.dx**4 / units.dt**2 / (dynamic_pressure_ref * area)
@@ -352,6 +380,13 @@ def run_case(
     # +x is positive drag, so Cd uses +force[0] without any sign flip.
     cd_trace = drag * scale
     cl_trace = lift * scale
+    # Instability guard: a blown-up solve leaves NaN across the fields, which
+    # silently empties every report figure and prints "nan" for Cd/Cl.
+    field_nan = (
+        not np.isfinite(velocity).all()
+        or not np.isfinite(density).all()
+        or not np.isfinite(cd_trace).all()
+    )
     mean_force = np.array(
         [
             drag.mean() if drag.size else 0.0,
@@ -369,12 +404,24 @@ def run_case(
     blockage = area / (tunnel.width * tunnel.height)
     if blockage > 0.10:
         warnings.append(f"The model blocks {blockage:.0%} of the tunnel cross-section; Cd is confinement-biased.")
+    if u_ref > 0.0 and abs(u_ref2 - u_ref) / u_ref > 0.10:
+        warnings.append(
+            f"Freestream probe sensitivity: the secondary probe plane "
+            f"(x={x_probe2}, 1.0 body lengths upstream) measures "
+            f"{u_ref2 / u_ref - 1.0:+.1%} versus the primary; the tunnel "
+            "flow is still developing along x."
+        )
     if abs(units.tau - TAU_MIN) < 1e-3:
         warnings.append("The eddy-viscosity floor is active; treat Cd as a relative LES value.")
     if mach_tripped:
         warnings.append(
             "max lattice speed exceeded 0.3; the low-Mach assumption is invalid, "
             "Cd/Cl are not meaningful."
+        )
+    if field_nan:
+        warnings.append(
+            "The solution went non-finite (NaN); Cd/Cl and the field figures "
+            "are invalid. Try --visual or a lower --speed."
         )
     if not plan.mask.watertight:
         warnings.append("The surface is not watertight; the solid mask is approximate.")
@@ -430,8 +477,12 @@ def run_case(
         cl_amplitude=float(0.5 * (cl_trace.max() - cl_trace.min())) if cl_trace.size else 0.0,
         freestream_lattice=u_ref,
         freestream_probe_x=x_probe,
+        freestream_lattice_secondary=u_ref2,
+        freestream_probe_x_secondary=x_probe2,
+        blockage=float(blockage),
         cd_trace=cd_trace,
         cl_trace=cl_trace,
+        sample_steps=sample_steps,
         steps=final_step,
         elapsed=time.perf_counter() - clock,
         device=solver.device,
@@ -459,20 +510,16 @@ def export_force_csv(result: SolveResult, output_path: Path) -> Path:
         writer = csv.writer(f)
         writer.writerow(["step", "cd", "cl", "cl_amplitude"])
 
-        # Reconstruct step numbers from trace length
         n_samples = len(result.cd_trace)
-        if n_samples > 0:
-            # Samples are taken every sample_every steps starting from start
-            # We don't have direct access to sample_every, so use uniform spacing
+        if n_samples > 0 and len(result.sample_steps) == n_samples:
+            steps = [int(s) for s in result.sample_steps]
+        elif n_samples > 0:
             steps_per_sample = result.steps / n_samples if n_samples > 0 else 1
+            steps = [int((i + 1) * steps_per_sample) for i in range(n_samples)]
+        else:
+            steps = []
 
-            for i in range(n_samples):
-                step = int((i + 1) * steps_per_sample)
-                writer.writerow([
-                    step,
-                    f"{result.cd_trace[i]:.6f}",
-                    f"{result.cl_trace[i]:.6f}",
-                    f"{result.cl_amplitude:.6f}",
-                ])
+        for step, cd, cl in zip(steps, result.cd_trace, result.cl_trace):
+            writer.writerow([step, f"{cd:.6f}", f"{cl:.6f}", f"{result.cl_amplitude:.6f}"])
 
     return output_path

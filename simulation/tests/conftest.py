@@ -9,6 +9,27 @@ import numpy as np
 import pytest
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _ensure_test_assets():
+    """Generate the analytic STL set once per session if it is missing.
+
+    The meshes are gitignored build artifacts produced by
+    ``scripts/generate_models.py``; tests must not depend on any
+    third-party model files.
+    """
+    import subprocess
+
+    assets = ROOT / "assets" / "3d-files"
+    needed = ["sphere.stl", "cylinder.stl", "ahmed_box.stl"]
+    if all((assets / name).exists() for name in needed):
+        return
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "generate_models.py")],
+        check=True,
+        cwd=ROOT,
+    )
+
+
 @pytest.fixture(scope="session")
 def tiny_result():
     """One small, complete solve shared by the pipeline and visual tests."""

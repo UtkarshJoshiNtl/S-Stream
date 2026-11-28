@@ -14,7 +14,7 @@ from . import fields
 from .pipeline import SolveResult
 
 
-def summary(result: SolveResult, model_name: str) -> str:
+def summary(result: SolveResult, model_name: str, *, visual: bool = False) -> str:
     tunnel = result.tunnel
     fluid = result.fluid
     nx, ny, nz = tunnel.grid_shape
@@ -34,9 +34,12 @@ def summary(result: SolveResult, model_name: str) -> str:
         f"(u={result.freestream_lattice:.4f}) from probe plane x={result.freestream_probe_x}, "
         "1.5 body lengths upstream, averaged over the force window; used for Cd/Cl",
         *_reynolds_rows(result),
-        f"Cd             {result.cd:.3f}",
-        f"Cl (up)        {result.cl:+.3f}",
-        f"Cl unsteady    ±{result.cl_amplitude:.3f}  (half peak-to-peak)",
+    ]
+    if not visual:
+        rows.append(f"Cd             {result.cd:.3f}")
+        rows.append(f"Cl (up)        {result.cl:+.3f}")
+        rows.append(f"Cl unsteady    ±{result.cl_amplitude:.3f}  (half peak-to-peak)")
+    rows += [
         "",
         f"Lattice        u = {result.units.u_lattice:.3f}, tau = {result.units.tau:.6f}",
         f"Eddy viscosity Cs = {result.units.smagorinsky:.2f}",
@@ -45,7 +48,8 @@ def summary(result: SolveResult, model_name: str) -> str:
         "",
         "Method",
         "  D3Q19 lattice Boltzmann, Guo forcing, Smagorinsky eddy viscosity.",
-        "  Tunnel walls: slip sides/roof, no-slip floor, fixed-density outlet.",
+        "  Tunnel walls: run-configured (default slip sides/roof, moving floor;",
+        "  --free-slip-walls uses slip walls), fixed-density outlet.",
         "  Pressure is the LBM equation of state p = cs² rho.  Cd uses the voxel",
         "  silhouette as the reference area and the probe freestream above, not",
         "  the nominal inlet speed.",
@@ -58,8 +62,10 @@ def summary(result: SolveResult, model_name: str) -> str:
         "  Cd is indicative, not calibrated: it is valid for comparing shapes and",
         "  orientations of the same model, not as a drag figure to quote against",
         "  a physical measurement.",
-        "  The model sits in a tunnel with a no-slip floor and slip sides/roof;",
-        "  both confinement and floor interference are part of these numbers.",
+        "  The model sits in a confined tunnel; wall treatment, blockage, and",
+        "  floor/roof interference are part of these numbers.",
+        f"  This run used the {result.preset.name} grid; rerun with --cells/--quality",
+        "  final for finer voxelization and longer force sampling.",
     ]
     if result.warnings:
         rows.extend(["", "Warnings"] + [f"  - {line}" for line in result.warnings])

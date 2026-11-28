@@ -29,7 +29,7 @@ def _low_quality_tunnel(surface, orient_args=_Args()):
 
 
 def test_decimate_keeps_bbox_and_solid_count_at_low_quality():
-    path = ASSETS / "ahmed_1.stl"
+    path = ASSETS / "sphere.stl"
     original = load_surface(path)
     target_faces = 20000
     decimated = decimate_surface(original, target_faces)

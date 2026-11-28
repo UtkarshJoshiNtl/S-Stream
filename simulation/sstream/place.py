@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -50,6 +51,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         metavar="TARGET_FACES",
         help="optionally decimate the input mesh toward TARGET_FACES triangles (default: off)",
     )
+    parser.add_argument(
+        "--model-length",
+        type=float,
+        default=1.2,
+        help="placed longest model extent in metres (default 1.2)",
+    )
     parser.add_argument("--width", type=int, default=1600, help="image width in px")
     parser.add_argument("--height", type=int, default=900, help="image height in px")
     return parser.parse_args(argv)
@@ -57,27 +64,29 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def render_placement(
     mesh_path: str | Path,
-    tunnel: TunnelSpec,
     out_path: str | Path,
     orient_args: argparse.Namespace,
+    model_length: float = 1.2,
     width: int = 1600,
     height: int = 900,
     decimate: int | None = None,
 ) -> None:
-    """Place ``mesh_path`` in ``tunnel`` and write the scene to ``out_path``."""
+    """Place ``mesh_path`` in the tunnel and write the scene to ``out_path``."""
     surface = load_surface(mesh_path, decimate=decimate)
-    build_temp = build_model(surface, mesh_spec_from_args(orient_args), TunnelSpec())
-    model_bounds = np.asarray(build_temp.mesh.bounds, dtype=float).reshape(3, 2)
-    model_length = float(model_bounds[0, 1] - model_bounds[0, 0])
-    tunnel = TunnelSpec.from_model_length(model_length)
-    build = build_model(surface, mesh_spec_from_args(orient_args), tunnel)
+    spec = mesh_spec_from_args(orient_args)
+    tunnel = TunnelSpec.from_model_fraction(model_length, spec.fraction)
+    spec = replace(
+        spec,
+        transform=replace(spec.transform, position_x=spec.transform.position_x * tunnel.length / 6.0),
+    )
+    build = build_model(surface, spec, tunnel)
 
     placed = np.asarray(build.mesh.bounds, dtype=float).reshape(3, 2)
     placed_extent = placed[:, 1] - placed[:, 0]
     bbox_blockage = placed_extent[1] * placed_extent[2] / (tunnel.width * tunnel.height)
     print(
         f"Tunnel        {tunnel.length:.2f} x {tunnel.width:.2f} x {tunnel.height:.2f} m "
-        f"(4L x 1.5L x 1.0L, L={model_length:.2f} m)"
+        f"(L={model_length:.2f} m, fraction={spec.fraction:.2f})"
     )
     print(
         f"Placed        {placed_extent[0]:.2f} x {placed_extent[1]:.2f} x "
@@ -154,7 +163,15 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     out = Path(args.out)
     try:
-        render_placement(args.mesh, TunnelSpec(), out, args, args.width, args.height, args.decimate)
+        render_placement(
+            args.mesh,
+            out,
+            args,
+            model_length=args.model_length,
+            width=args.width,
+            height=args.height,
+            decimate=args.decimate,
+        )
         return 0
     except Exception as exc:  # CLI boundary: one clean message, exit code 1
         print(f"sstream-place: {exc}", file=sys.stderr)

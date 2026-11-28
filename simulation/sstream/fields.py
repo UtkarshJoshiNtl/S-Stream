@@ -63,6 +63,14 @@ def force_coefficients(
     is ``F_lat * rho * dx^4 / dt^2``; the rest is the usual dynamic pressure
     and reference area.  ``Cl`` is the vertical (world Z) component because
     that is the lift a car or a wing actually cares about.
+
+    .. warning::
+        This normalizes by the *nominal* ``fluid.dynamic_pressure``.  The
+        production path (:func:`sstream.pipeline.run_case`) instead measures
+        the freestream at an upstream probe plane, which is the correct
+        reference when the tunnel flow differs from the inlet setting.  Use
+        ``SolveResult.cd``/``cl`` for reported coefficients; this helper is
+        kept for unit tests of the unit conversion only.
     """
     if area <= 0.0:
         return (0.0, 0.0)
@@ -116,7 +124,9 @@ def q_criterion(velocity: np.ndarray, dx: float | tuple[float, float, float] = 1
     slab = max(1, _Q_SLAB_CELLS // (ny * nz))
     for x0 in range(0, nx, slab):
         x1 = min(nx, x0 + slab)
-        sx, sy, sz = (slice(x0, x1),) * 3
+        sx = slice(x0, x1)
+        sy = slice(None)
+        sz = slice(None)
 
         def g(component, axis):
             return np.asarray(

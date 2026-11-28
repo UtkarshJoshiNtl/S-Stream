@@ -16,7 +16,17 @@ kernels on CUDA. Validated on channel flow, cylinder wake, and sphere drag
 python -m pip install -e ./simulation
 ```
 
-Requires: Python 3.10+, CUDA-capable GPU, ~4 GB VRAM for preview preset.
+Requires: Python 3.11+, CUDA-capable GPU, ~4 GB VRAM for preview preset.
+
+No model files ship with the repo. Generate the analytic test set once:
+
+```sh
+python simulation/scripts/generate_models.py
+```
+
+This writes the STLs under `simulation/assets/3d-files/` (gitignored). The
+test suite does this automatically; you only need it for manual runs.
+S-Stream is built for custom models — pass any `.stl`/`.obj`/`.ply`.
 
 ## Quickstart
 
@@ -31,8 +41,11 @@ Runs Poiseuille flow (exact solution) and cylinder wake (literature comparison).
 ### Run a simulation
 
 ```sh
-python -m sstream.cli path/to/model.stl --preset preview --out results
+python -m sstream.cli path/to/model.stl --preset preview --report --out results
 ```
+
+With `--report`, `results/` also gets `report.pdf` (summary, setup, forces,
+field slices, streamlines, limitations) plus `figures/*.png`.
 
 Outputs under `results/`:
 - `results.json` — Cd, Cl, Reynolds, timings, convergence metrics
@@ -52,7 +65,7 @@ Outputs under `results/`:
 
 **Notes:**
 - Cylinder values are for confined geometry (13% blockage); unconfined literature Cd ≈ 1.3, St ≈ 0.166.
-- Sphere Cd is systematically high due to tunnel wall effects and grid resolution; see `docs/DIAGNOSIS_SPHERE.md` for analysis.
+- Sphere Cd is systematically high due to tunnel wall effects and grid resolution; see `simulation/learnings.md` for analysis.
 - All validation uses low-Re flows (Re ≤ 300); high-Re Ahmed/DrivAer cases are not yet validated.
 
 ## Snapshots
@@ -80,7 +93,7 @@ Each snapshot is a `.npz` file containing:
 python -m pytest simulation/tests
 ```
 
-101 tests covering: lattice units, equilibrium, boundary conditions, force calculation, dye advection, voxelization, mesh loading, pipeline integration, and validation cases.
+Tests covering: lattice units, equilibrium, boundary conditions, force calculation, dye advection, voxelization, mesh loading, pipeline integration, reporting, and validation cases.
 
 Slow GPU tests (marked `@pytest.mark.slow`):
 - `test_sphere_re100.py` — sphere drag at Re=100
@@ -92,14 +105,14 @@ Development-time diagnostic scripts are in `simulation/scripts/diagnostics/`. Th
 
 ## Limitations
 
-- **Low-Re validation only:** Ahmed body and DrivAer cases are not yet validated against literature.
+- **Low-Re validation only:** vehicle-scale flows are not yet validated against literature.
 - **Grid resolution:** Sphere drag is ~10-18% high due to coarse grid and wall effects.
 - **No visual mode calibration:** The solver does not claim quantitative accuracy for vehicle-scale flows.
 - **Windows target:** Developed on Linux, must run on Windows.
 
 ## Lessons Learned
 
-See `docs/LEARNINGS.md` for a development journal covering:
+See `simulation/learnings.md` for a development journal covering:
 - Bug fixes (tau calculation, outlet boundary conditions, force sampling)
 - Performance tuning (occupancy, block dimensions — null results)
 - Validation methodology (blockage correction, reference selection)
@@ -109,5 +122,5 @@ See `docs/LEARNINGS.md` for a development journal covering:
 The solver's design (D3Q19 + SRT, GPU residency, fixed color scales,
 Q-criterion thinking, live-loop lessons) was informed by
 [ProjectPhysX/FluidX3D](https://github.com/ProjectPhysX/FluidX3D).
-No FluidX3D source was copied; see `docs/REFERENCES.md` for the full record
+No FluidX3D source was copied; see `REFERENCES.md` for the full record
 and the license compliance rules S-Stream follows.

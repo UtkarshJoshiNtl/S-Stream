@@ -4,7 +4,7 @@ Twelve cases: diameter D = 10, 20, 30 cells, Cs = 0 and 0.12, and the sphere
 at x/L = 0.25 or 0.75.  Tunnel proportions match the earlier diagnosis
 (L = 10D, W = H = 6D, sphere resting on the floor) so the measured Cd can be
 compared with Johnson & Patel's 1.087 and with the old drift-contaminated
-sweep in ``docs/diag_data/sweep_summary.csv``.
+sweep in ``scripts/diagnostics/data/sweep_summary.csv``.
 
 The two placements at a given D use *exactly the same step count*, so their
 difference is purely placement.  The count scales with D (1000 steps per
@@ -16,7 +16,7 @@ Run from the repository root::
     .venv/bin/python simulation/scripts/diagnostics/steady_tunnel_sphere.py
     .venv/bin/python simulation/scripts/diagnostics/steady_tunnel_sphere.py --only D10_Cs0.12
 
-Results go to ``docs/diag_data/steady_tunnel_sphere.csv`` and a markdown
+Results go to ``scripts/diagnostics/data/steady_tunnel_sphere.csv`` and a markdown
 summary with the target checks goes next to it.
 """
 
@@ -33,9 +33,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from common import (  # noqa: E402
     DATA_DIR,
+    TUNNEL_OUTLET_MODE,
+    VALIDATION_WALL_MODES,
     build_sphere_case,
     fmt,
     print_table,
+    recirculation_length,
     run_sphere,
     window_stats,
 )
@@ -61,12 +64,15 @@ def steps_for(d: int) -> int:
 
 def build_case(d: int, cs: float, place: str, name: str) -> SphereCase:
     _, position_x_d = next(p for p in PLACEMENTS if p[0] == place)
+    # Center the sphere vertically and laterally: position_z_d = 2.5 puts the
+    # sphere centre at mid-height (H/2 = 3D) for H = 6D.
     return build_sphere_case(
         case_key(d, cs, place),
         d_cells=d,
         smagorinsky=cs,
         position_x_d=position_x_d,
-        note=f"steady tunnel; {name}",
+        position_z_d=2.5,
+        note=f"steady tunnel; centered slip-walls; {name}",
     )
 
 
@@ -100,11 +106,19 @@ def main() -> None:
         place = key.rsplit("_", 1)[1]
         case = build_case(d, cs, place, f"x/L={0.25 if place == 'x25' else 0.75}")
         steps = steps_for(d)
-        trace, info = run_sphere(case, steps=steps, log_prefix=f"{key}: ")
+        trace, info = run_sphere(
+            case,
+            steps=steps,
+            log_prefix=f"{key}: ",
+            wall_modes=VALIDATION_WALL_MODES,
+            outlet_mode=TUNNEL_OUTLET_MODE,
+            moving_wall_speed=0.0,
+        )
         stats = window_stats(trace, fraction=0.2, min_samples=20, max_samples=80)
         last = trace.window(max(1, stats["n_samples"]))
         cy = float(np.mean(last.cy))
         cz = float(np.mean(last.cz))
+        recirc = recirculation_length(case, info["velocity"])
         row = {
             "key": key,
             "D_cells": f"{case.diameter_cells:.3f}",
@@ -123,11 +137,13 @@ def main() -> None:
             "cy": f"{cy:.4f}",
             "cz": f"{cz:.4f}",
             "finite": info["finite"],
+            "recirculation_length_d": float(recirc.get("length_d", 0)),
         }
         rows.append(row)
         print(
             f"  {key}: Cd={stats['mean_cd']:.4f} std={stats['std_cd']:.4f} "
             f"change={stats['change']:.4f} Cy={cy:.4f} Cz={cz:.4f} "
+            f"Lrec/D={float(recirc.get('length_d', 0)):.2f} "
             f"u_probe/U={row['u_probe_over_nominal']}",
             flush=True,
         )
@@ -142,7 +158,7 @@ def main() -> None:
             writer.writerows(rows)
 
     headers = [
-        "case", "D", "Cs", "x/L", "steps", "u_probe/U", "Cd", "std", "change", "Cy", "Cz",
+        "case", "D", "Cs", "x/L", "steps", "u_probe/U", "Cd", "std", "change", "Cy", "Cz", "Lrec/D",
     ]
     print()
     print_table(
@@ -159,6 +175,7 @@ def main() -> None:
                 r["cd_change"],
                 r["cy"],
                 r["cz"],
+                f"{r.get('recirculation_length_d', 0):.2f}",
             ]
             for r in rows
         ],
@@ -177,11 +194,12 @@ def assess(rows: list[dict]) -> str:
     """Compare placements and resolutions against the Step 4 targets."""
     by_key = {r["key"]: r for r in rows}
     lines = [
-        "# Step 4 — sphere matrix with the steady tunnel",
+        "# Step 3 — sphere matrix with the centered validation tunnel",
         "",
         f"Reference Cd (Johnson & Patel, Re = 100): **{REFERENCE_CD:.3f}**. "
-        "Cd uses the measured probe freestream; the tunnel has slip sides/roof, "
-        "a no-slip floor and the fixed-density outlet.",
+        "The sphere is centered vertically and laterally (mid-height, mid-width) "
+        "in a tunnel with L = 10D, W = H = 6D, all walls free-slip, and the "
+        "fixed-density outlet.  Cd uses the measured probe freestream 1.5D upstream.",
         "",
         "| D | Cs | Cd x/L=0.25 | Cd x/L=0.75 | placement diff | Cd mean at D | |Cd−1.087|/1.087 |",
         "|---:|---:|---:|---:|---:|---:|---:|",

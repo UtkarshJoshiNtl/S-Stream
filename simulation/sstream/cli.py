@@ -16,11 +16,17 @@ import argparse
 import json
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
-from .lbm import pick_device
+from .lbm import (
+    TUNNEL_OUTLET_MODE,
+    TUNNEL_WALL_MODES,
+    VALIDATION_WALL_MODES,
+    pick_device,
+)
 from .mesh import DEFAULT_MODEL, build_model, load_surface
 from .options import add_orientation_args, mesh_spec_from_args
 from .snapshots import placement_dict
@@ -63,6 +69,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--reference-length", type=float, default=1.2, help="reference length m"
+    )
+    parser.add_argument(
+        "--model-length",
+        type=float,
+        default=None,
+        help="placed longest model extent in metres (default: --reference-length)",
     )
     parser.add_argument(
         "--u-lattice", type=float, default=0.06, help="lattice inlet speed"
@@ -139,9 +151,34 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="export force history as CSV file",
     )
     parser.add_argument(
+        "--report",
+        action="store_true",
+        help="write figures/*.png and report.pdf",
+    )
+    parser.add_argument(
+        "--figures",
+        action="store_true",
+        help="write figures/*.png only",
+    )
+    parser.add_argument(
+        "--pdf",
+        action="store_true",
+        help="write report.pdf only",
+    )
+    parser.add_argument(
+        "--free-slip-walls",
+        action="store_true",
+        help="use free-slip on all tunnel walls instead of the moving-floor tunnel setup",
+    )
+    parser.add_argument(
         "--validate",
         action="store_true",
         help="run validation cases (Poiseuille, cylinder) instead of solving",
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="print full tracebacks instead of one-line error messages",
     )
     return parser.parse_args(argv)
 
@@ -177,23 +214,32 @@ def main(argv: list[str] | None = None) -> int:
     smagorinsky = args.smagorinsky
     target = resolve_target_cells(args.quality, args.cells)
     
-    # Load surface first to get model length for tunnel sizing
     surface = load_surface(args.mesh, decimate=args.decimate)
-    build_temp = build_model(surface, mesh_spec_from_args(args), TunnelSpec())
-    model_bounds = np.asarray(build_temp.mesh.bounds, dtype=float).reshape(3, 2)
-    model_length = float(model_bounds[0, 1] - model_bounds[0, 0])
-    
+    spec = mesh_spec_from_args(args)
+    model_length = args.model_length if args.model_length is not None else args.reference_length
+    base = TunnelSpec.from_model_fraction(model_length, spec.fraction)
     if target is not None:
-        base = TunnelSpec.from_model_length(model_length)
         tunnel = base.with_resolution(cells_streamwise_for_target(base, target))
+        preset = replace(
+            preset,
+            # The preset name alone would mislabel a custom grid; keep the
+            # base name but mark the override so reports stay honest.
+            name=f"{preset.name}+custom",
+            cells_streamwise=tunnel.cells_streamwise,
+            steps=max(1, round(preset.steps * tunnel.cells_streamwise / preset.cells_streamwise)),
+        )
     else:
-        tunnel = TunnelSpec.from_model_length(model_length).with_resolution(preset.cells_streamwise)
+        tunnel = base.with_resolution(preset.cells_streamwise)
+    spec = replace(
+        spec,
+        transform=replace(spec.transform, position_x=spec.transform.position_x * tunnel.length / 6.0),
+    )
     cells = grid_cells(tunnel)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        build = build_model(surface, mesh_spec_from_args(args), tunnel)
+        build = build_model(surface, spec, tunnel)
         for warning in build.warnings:
             print(f"warning: {warning}", file=sys.stderr)
         placed = np.asarray(build.mesh.bounds, dtype=float).reshape(3, 2)
@@ -226,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
             reference_length=args.reference_length,
         )
         placement = (
-            placement_dict(args.mesh, mesh_spec_from_args(args), build)
+            placement_dict(args.mesh, spec, build)
             if args.snapshots
             else None
         )
@@ -240,6 +286,8 @@ def main(argv: list[str] | None = None) -> int:
             visual=args.visual,
             convergence_tol=args.convergence_tol,
             convergence_window=args.convergence_window,
+            wall_modes=VALIDATION_WALL_MODES if args.free_slip_walls else None,
+            dye=bool(args.report or args.figures or args.pdf or args.save_fields),
             snapshots_dir=args.snapshots,
             snapshot_count=args.snapshot_count,
             snapshot_dtype=args.snapshot_dtype,
@@ -255,23 +303,71 @@ def main(argv: list[str] | None = None) -> int:
         )
         print()
 
-        text = summary(result, Path(args.mesh).name)
+        # Surface geometry for the report cover pages: the placed/oriented
+        # triangles plus stats of the file as loaded.
+        placed_faces = np.asarray(build.mesh.faces, dtype=np.int64).reshape(-1, 4)[:, 1:]
+        result.mesh_points = np.asarray(build.mesh.points, dtype=np.float64)
+        result.mesh_faces = placed_faces.astype(np.int64)
+        placed_bounds = np.asarray(build.mesh.bounds, dtype=float).reshape(3, 2)
+        watertight = bool(getattr(surface, "is_manifold", False))
+        try:
+            volume = float(surface.volume) if watertight else None
+        except Exception:
+            volume = None
+        result.mesh_stats = {
+            "vertices": int(surface.n_points),
+            "faces": int(surface.n_cells),
+            "surface_area": float(surface.area),
+            "volume": volume,
+            "watertight": watertight,
+            "extents": (placed_bounds[:, 1] - placed_bounds[:, 0]).tolist(),
+            "bounds_min": placed_bounds[:, 0].tolist(),
+            "bounds_max": placed_bounds[:, 1].tolist(),
+        }
+
+        text = summary(result, Path(args.mesh).name, visual=args.visual)
         (out_dir / "report.txt").write_text(text, encoding="utf-8")
 
         payload = {
             "mesh": str(args.mesh),
             "preset": preset.name,
+            "preset_base": args.preset,
+            "target_cells": target,
             "cells": result.cells,
             "solid_cells": result.mask.solid_count,
-            "cd": float(result.cd),
-            "cl": float(result.cl),
-            "cl_amplitude": float(result.cl_amplitude),
             "reynolds": float(result.reynolds),
             "steps": result.steps,
             "elapsed_s": round(result.elapsed, 3),
             "device": result.device,
             "warnings": result.warnings,
+            # Solver provenance: everything needed to reproduce or audit the
+            # run without re-reading the code.
+            "visual": bool(args.visual),
+            "u_lattice": float(result.units.u_lattice),
+            "tau": float(result.units.tau),
+            "smagorinsky": float(result.units.smagorinsky),
+            "dx_m": float(result.units.dx),
+            "dt_s": float(result.units.dt),
+            "viscosity_clamped": bool(result.units.viscosity_clamped),
+            "freestream_lattice": float(result.freestream_lattice),
+            "freestream_lattice_secondary": float(result.freestream_lattice_secondary),
+            "freestream_probe_x": int(result.freestream_probe_x),
+            "freestream_probe_x_secondary": int(result.freestream_probe_x_secondary),
+            "blockage": float(result.blockage),
+            "wall_modes": dict(plan.wall_modes) if plan.wall_modes is not None else dict(TUNNEL_WALL_MODES),
+            "outlet_mode": TUNNEL_OUTLET_MODE,
+            "convergence_tol": result.convergence_tol,
+            "converged": result.converged,
+            "warmup_mlups": float(result.warmup_mlups),
         }
+        if not args.visual:
+            payload.update(
+                {
+                    "cd": float(result.cd),
+                    "cl": float(result.cl),
+                    "cl_amplitude": float(result.cl_amplitude),
+                }
+            )
         if result.snapshot_dir:
             payload["snapshots"] = {
                 "dir": result.snapshot_dir,
@@ -292,6 +388,21 @@ def main(argv: list[str] | None = None) -> int:
         if args.export_csv:
             csv_path = export_force_csv(result, out_dir / "force_history.csv")
             print(f"Wrote {csv_path}")
+        if args.report or args.figures or args.pdf:
+            try:
+                from . import reporting
+
+                reporting.write_report(
+                    result,
+                    out_dir,
+                    model_name=Path(args.mesh).name,
+                    save_figures=args.report or args.figures,
+                    save_pdf=args.report or args.pdf,
+                )
+            except Exception as exc:
+                if args.debug:
+                    raise
+                print(f"warning: report generation failed: {exc}", file=sys.stderr)
         print(text)
         print(f"\nWrote {out_dir / 'results.json'} and {out_dir / 'report.txt'}")
         return 0
@@ -299,6 +410,8 @@ def main(argv: list[str] | None = None) -> int:
         print("solve cancelled", file=sys.stderr)
         return 2
     except Exception as exc:  # CLI boundary: one clean message, exit code 1
+        if args.debug:
+            raise
         print(f"sstream: {exc}", file=sys.stderr)
         return 1
 

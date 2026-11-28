@@ -155,6 +155,45 @@ def test_cd_is_normalized_by_the_measured_freestream(monkeypatch, tiny_result):
     assert scaled.cd == pytest.approx(expected, rel=1e-3)
 
 
+def test_dye_can_be_skipped_for_headless_runs():
+    """plan.dye=False must still return a correctly shaped, all-zero field."""
+    from sstream.pipeline import SolvePlan
+    from sstream.preview import RunPreset
+    from sstream.schema import FluidSpec, TunnelSpec
+    from sstream.voxelize import VoxelResult
+
+    tunnel = TunnelSpec(cells_streamwise=32)
+    shape = tunnel.grid_shape
+    solid = np.zeros(shape, dtype=bool)
+    solid[8:11, 6:9, 3:6] = True
+    mask = VoxelResult(
+        solid=solid,
+        boundary=solid,
+        origin=tunnel.grid_origin,
+        spacing=tunnel.grid_spacing,
+        dimensions=shape,
+    )
+    plan = SolvePlan(
+        mask=mask,
+        tunnel=tunnel,
+        fluid=FluidSpec(),
+        preset=RunPreset("Tiny", 32, 64, "no-dye test"),
+        dye=False,
+    )
+    result = run_case(plan)
+    assert result.dye.shape == shape
+    assert not result.dye.any()
+
+
+def test_secondary_freestream_probe_is_recorded(tiny_result):
+    """The 1.0-body-length probe sits downstream of the 1.5-body-length one."""
+    result = tiny_result
+    assert result.freestream_probe_x_secondary >= result.freestream_probe_x
+    assert result.freestream_lattice_secondary > 0.0
+    assert np.isfinite(result.freestream_lattice_secondary)
+    assert result.blockage > 0.0
+
+
 def test_convergence_detector_reports_never_converged_when_tolerance_unmet():
     tunnel = TunnelSpec(cells_streamwise=48)
     shape = tunnel.grid_shape

@@ -4,7 +4,7 @@ Reference: Johnson, T. A., & Patel, V. C. (1999). Flow past a sphere up to a
 Reynolds number of 300. Journal of Fluid Mechanics, 378, 19–70.
 https://doi.org/10.1017/S0022112098003206
 Reported total drag coefficient C_D = 1.087 at Re = 100 (steady, axisymmetric),
-as recorded in docs/REFERENCES.md (value cited from commonly reported result;
+as recorded in REFERENCES.md (value cited from commonly reported result;
 see references for verification status).
 
 No blockage correction is applied to the measured C_D in this test; blockage
@@ -27,7 +27,7 @@ from sstream.schema import FluidSpec, MeshSpec, TunnelSpec
 from sstream.voxelize import voxelize
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets" / "3d-files"
-REFERENCE_CD = 1.087  # Johnson & Patel (1999), Re=100, docs/REFERENCES.md
+REFERENCE_CD = 1.087  # Johnson & Patel (1999), Re=100, REFERENCES.md
 
 
 @pytest.mark.slow

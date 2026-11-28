@@ -61,11 +61,18 @@ WALL_FACES = ("x0", "x1", "y0", "y1", "z0", "z1")
 #   f_i -> f_opposite + 2 * w_i * rho * (c_i . u_wall) / cs2,
 # with u_wall = (moving_wall_speed, 0, 0) (code 2).  The moving wall is a domain
 # boundary, so it never contributes to the body force.
+#
+# Corner precedence: a population link can violate two faces at once (grid
+# edges/corners).  The kernel composes the specular maps of every free-slip
+# face, but a single no-slip face forces full bounce-back, and a single
+# "moving" face wins over everything else (bounce-back plus the wall-momentum
+# injection, applied once).  So the effective order is moving > no_slip >
+# free_slip.  This is pinned by tests/test_wall_modes.py.
 WALL_MODE_CODES = {"no_slip": 0, "free_slip": 1, "moving": 2}
 OUTLET_MODE_CODES = {"zero_gradient": 0, "fixed_density": 1}
 
 # Wind-tunnel defaults chosen from the empty-tunnel sweep in
-# docs/diag_data/tunnel_variant_summary.md.  The floor is a moving wall that
+# simulation/scripts/diagnostics/data/tunnel_variant_summary.md.  The floor is a moving wall that
 # travels with the inlet stream so the vehicle does not sit in a thick no-slip
 # boundary layer; the sides and roof are specular so they do not build a slowly
 # growing boundary layer, and the outlet pins rho = 1 so mass cannot accumulate
@@ -229,7 +236,7 @@ def _inlet_outlet_kernel(
             # Fixed-density equilibrium outlet: take the velocity from the
             # upstream cell but reset the density to one.  A zero-gradient
             # outlet copies the accumulated density as well, which lets mass
-            # pile up in a closed tunnel (see docs/DIAGNOSIS_SPHERE.md).
+            # pile up in a closed tunnel (see simulation/learnings.md).
             rho = float(0.0)
             ux = float(0.0)
             uy = float(0.0)
@@ -264,9 +271,12 @@ def _inlet_outlet_kernel(
 def _force_sum_kernel(
     force: wp.array3d(dtype=wp.vec3),
     total: wp.array1d(dtype=wp.float32),
+    ox: int,
+    oy: int,
+    oz: int,
 ):
     x, y, z = wp.tid()
-    f = force[x, y, z]
+    f = force[x + ox, y + oy, z + oz]
     wp.atomic_add(total, 0, f[0])
     wp.atomic_add(total, 1, f[1])
     wp.atomic_add(total, 2, f[2])
@@ -578,6 +588,21 @@ class LbmSolver:
         self._solid_cells = int(mask.sum())
         self._fluid = mask == 0
 
+        # The per-cell force is nonzero only in fluid cells adjacent to a
+        # solid, so the reduction can launch over the solid bounding box
+        # padded by one cell instead of the whole grid.
+        self._force_box: tuple[int, int, int, int, int, int] | None = None
+        if self._solid_cells:
+            idx = np.argwhere(mask.astype(bool))
+            lo = np.maximum(idx.min(axis=0) - 1, 0)
+            hi = np.minimum(idx.max(axis=0) + 2, np.asarray(config.shape))
+            dims = hi - lo
+            if int(dims.min()) > 0:
+                self._force_box = (
+                    int(lo[0]), int(lo[1]), int(lo[2]),
+                    int(dims[0]), int(dims[1]), int(dims[2]),
+                )
+
         # SoA: population index first, z fastest.
         self.f = wp.zeros((19, nx, ny, nz), dtype=wp.float32, device=self.device)
         self.f_new = wp.zeros((19, nx, ny, nz), dtype=wp.float32, device=self.device)
@@ -697,14 +722,21 @@ class LbmSolver:
         return self.force.numpy()
 
     def total_wall_force(self) -> np.ndarray:
-        """Sum the per-cell force on the GPU, then copy three floats back."""
+        """Sum the per-cell force on the GPU, then copy three floats back.
+
+        The reduction launches only over the solid bounding box (padded by
+        one cell): force is accumulated exclusively on links that hit a
+        solid, so every cell outside that box contributes exactly zero.
+        """
         self._force_total.zero_()
-        wp.launch(
-            _force_sum_kernel,
-            dim=self.shape,
-            inputs=[self.force, self._force_total],
-            device=self.device,
-        )
+        if self._force_box is not None:
+            ox, oy, oz, dx, dy, dz = self._force_box
+            wp.launch(
+                _force_sum_kernel,
+                dim=(dx, dy, dz),
+                inputs=[self.force, self._force_total, ox, oy, oz],
+                device=self.device,
+            )
         return self._force_total.numpy().astype(np.float64)
 
     def plane_speed(self, x: int) -> float:

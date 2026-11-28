@@ -42,7 +42,7 @@ from sstream.schema import FluidSpec, MeshSpec, MeshTransform, TunnelSpec  # noq
 from sstream.voxelize import VoxelResult, voxelize  # noqa: E402
 
 ASSETS = SIM_ROOT / "assets" / "3d-files"
-DATA_DIR = ROOT / "docs" / "diag_data"
+DATA_DIR = Path(__file__).resolve().parent / "data"
 DEVICE = pick_device()
 
 _SURFACE = None

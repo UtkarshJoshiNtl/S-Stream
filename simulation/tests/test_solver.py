@@ -185,10 +185,10 @@ def test_empty_tunnel_is_steady():
     """The configured tunnel must hold a steady empty flow for 20k steps.
 
     This is the regression for the drift measured in
-    ``docs/DIAGNOSIS_SPHERE.md``: the old no-slip/zero-gradient setup rose to
+    ``simulation/learnings.md``: the old no-slip/zero-gradient setup rose to
     rho = 1.047 and fell to 0.66 U over the same window.  The same grid, tau,
     Cs and inlet speed are used here so the result is directly comparable to
-    the variant sweep in ``docs/diag_data/tunnel_variant_summary.md``.
+    the variant sweep in ``simulation/scripts/diagnostics/data/tunnel_variant_summary.md``.
     """
     shape = (96, 58, 58)
     u = 0.05

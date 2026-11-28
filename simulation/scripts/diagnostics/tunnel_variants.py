@@ -24,7 +24,7 @@ Run from the repository root::
     .venv/bin/python simulation/scripts/diagnostics/tunnel_variants.py
 
 A short smoke test is available with ``--steps 1000``.  Output CSVs and a
-summary table are written under ``docs/diag_data/``.
+summary table are written under ``scripts/diagnostics/data/``.
 """
 
 from __future__ import annotations

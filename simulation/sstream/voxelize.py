@@ -4,6 +4,13 @@ VTK's polydata-to-image-stencil path is used instead of writing our own
 triangle rasterizer.  It is the same mature code path ParaView uses, and it
 keeps this project small.  Open meshes are detected, repaired when possible,
 and otherwise reported instead of silently producing a bogus solid.
+
+Classification is *supersampled*: the surface is rasterized at ``K`` times
+the grid resolution over the model's bounding box, and each coarse cell is
+marked solid when at least half of its sub-samples fall inside the mesh.
+That is a volume-fraction rule, so features thinner than one cell survive
+whenever they cover more than half a cell, and stair-stepping is reduced
+compared to single-point sampling.
 """
 
 from __future__ import annotations
@@ -158,11 +165,79 @@ def _flood_outside(solid: np.ndarray) -> np.ndarray:
         outside = grown
 
 
-def voxelize(mesh: pv.PolyData, tunnel: TunnelSpec) -> VoxelResult:
+def _bbox_cell_range(
+    bounds: np.ndarray,
+    origin: tuple[float, float, float],
+    spacing: float,
+    shape: tuple[int, int, int],
+    margin: int = 1,
+) -> tuple[slice, slice, slice]:
+    """Coarse cell index slices covering ``bounds`` plus ``margin`` cells."""
+    lo = np.asarray(origin, dtype=float)
+    out = []
+    for axis in range(3):
+        bmin, bmax = float(bounds[axis, 0]), float(bounds[axis, 1])
+        # Cell i is centred at origin + i*spacing and spans +/- spacing/2.
+        i0 = int(np.ceil((bmin - lo[axis]) / spacing - 0.5)) - margin
+        i1 = int(np.floor((bmax - lo[axis]) / spacing + 0.5)) + margin
+        i0 = max(i0, 0)
+        i1 = min(i1, shape[axis] - 1)
+        out.append(slice(i0, i1 + 1))
+    return tuple(out)  # type: ignore[return-value]
+
+
+def _supersampled_solid(
+    mesh: pv.PolyData,
+    tunnel: TunnelSpec,
+    supersample: int,
+) -> np.ndarray:
+    """Volume-fraction voxelization via K-times finer stencil sampling.
+
+    Only the model's bounding box (plus a one-cell margin) is rasterized at
+    fine resolution; every coarse cell outside it is fluid by construction.
+    """
+    shape = tunnel.grid_shape
+    size = tunnel.cell_size
+    origin = np.asarray(tunnel.grid_origin, dtype=float)
+    bounds = np.asarray(mesh.bounds, dtype=float).reshape(3, 2)
+    region = _bbox_cell_range(bounds, tunnel.grid_origin, size, shape)
+
+    solid = np.zeros(shape, dtype=bool)
+    if any(r.stop <= r.start for r in region):
+        return solid
+
+    counts = [r.stop - r.start for r in region]
+    fine_origin = tuple(
+        origin[axis] + region[axis].start * size - size * 0.5 + size / (2.0 * supersample)
+        for axis in range(3)
+    )
+    fine_spacing = (size / supersample,) * 3
+    fine_dims = tuple(c * supersample for c in counts)
+    fine = _rasterize(mesh, fine_origin, fine_spacing, fine_dims)
+
+    k = supersample
+    blocks = fine.reshape(counts[0], k, counts[1], k, counts[2], k)
+    fraction = blocks.mean(axis=(1, 3, 5))
+    solid[region] = fraction >= 0.5
+    return solid
+
+
+def voxelize(
+    mesh: pv.PolyData,
+    tunnel: TunnelSpec,
+    supersample: int = 2,
+) -> VoxelResult:
     """Rasterize ``mesh`` onto ``tunnel``'s grid.
 
     The model must already have been placed by :func:`sstream.mesh.build_model`.
+    ``supersample`` is the sub-cell sampling factor per axis (2 = eight
+    samples per cell); 1 falls back to plain cell-centre classification.
     """
+    if supersample < 1:
+        raise ValueError("supersample must be at least 1")
+    if int(supersample) != supersample:
+        raise ValueError("supersample must be an integer")
+    supersample = int(supersample)
     warnings: list[str] = []
     working = mesh
     open_edges = _boundary_edges(working)
@@ -181,7 +256,10 @@ def voxelize(mesh: pv.PolyData, tunnel: TunnelSpec) -> VoxelResult:
             )
 
     dimensions = tunnel.grid_shape
-    solid = _rasterize(working, tunnel.grid_origin, tunnel.grid_spacing, dimensions)
+    if supersample > 1:
+        solid = _supersampled_solid(working, tunnel, supersample)
+    else:
+        solid = _rasterize(working, tunnel.grid_origin, tunnel.grid_spacing, dimensions)
     if not watertight:
         outside = _flood_outside(solid)
         interior = ~solid & ~outside

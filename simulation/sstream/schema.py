@@ -59,6 +59,28 @@ class TunnelSpec:
             cells_streamwise=cells_streamwise,
         )
 
+    @classmethod
+    def from_model_fraction(
+        cls, model_length: float, fraction: float, cells_streamwise: int = 256
+    ) -> "TunnelSpec":
+        """Create a tunnel where ``model_length`` is ``fraction`` of the length.
+
+        Cross-section stays 2.0L wide by 1.5L tall (the same proportions as
+        ``TunnelSpec()``), so the placed model length is the same value the
+        caller chose instead of being re-normalized by a second build.
+        """
+        if model_length <= 0.0:
+            raise ValueError("model_length must be positive")
+        if not 0.0 < fraction <= 1.0:
+            raise ValueError("fraction must be in (0, 1]")
+        return cls(
+            length=model_length / fraction,
+            width=2.0 * model_length,
+            height=1.5 * model_length,
+            floor_z=0.0,
+            cells_streamwise=cells_streamwise,
+        )
+
     def __post_init__(self) -> None:
         if self.length <= 0.0 or self.width <= 0.0 or self.height <= 0.0:
             raise ValueError("Tunnel dimensions must be positive")
