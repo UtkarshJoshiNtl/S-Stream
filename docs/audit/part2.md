@@ -28,3 +28,21 @@ Compact grid for diagnostics: 64×26×19 unless stated, 3,472 steps. Audit-only;
 | Batch 2.4c | DONE — Voyager (c), 5 flow-throughs. | Moving floor, τ=.52, u=.06, 16,834 steps; min ρ=.708242, no abort. Last-2-FT Cd=3.31969±.00321; Cl=2.25312±.00246. Trace: `docs/audit/traces/voyager_bus_c.csv`. Cd is about 4.6× cases (a)/(b). |
 | Batch 2.4d | DONE — Voyager (d), 5 flow-throughs. | Free-slip floor, τ=.52, u=.06, 16,834 steps; min ρ=.936338, no abort. Last-2-FT Cd=.92736±.00198; Cl=.99836±.00238. Trace: `docs/audit/traces/voyager_bus_d.csv`. |
 | Batch 2.3e corrected | DONE — Corrected JWST (e) attempted for five flow-throughs. | Moving floor, τ=.505, inlet and wall u=.03; target 33,667 steps. Aborted at step 332 at (110,45,0), ρ=−.00223055; 331 force rows, no last-2-FT samples; Cd/Cl window statistics undefined. Trace: `docs/audit/traces/jwst_body_e.csv`. The requested run was executed with the corrected matched wall speed; instability remains. |
+
+## Batch 2 consolidated body runs
+
+All completed coefficients are last-two-flow-through mean ± standard deviation from per-step force traces. Aborted cases have no valid window coefficient. Every listed case used the report grid 202×81×61 and a five-flow-through target (u=.06: 16,834 steps; u=.03: 33,667 steps).
+
+| Body / setting | Cd | Cl | Minimum ρ | Aborts |
+|---|---:|---:|---:|---|
+| JWST (a) free-slip floor, τ=.505, u=.06 | +.70448 ±1.48455 | +1.35702 ±.01300 | .865578 | No |
+| JWST (b) free-slip + underbody gap fill, τ=.505, u=.06 | +.69961 ±1.08664 | +1.28801 ±.00975 | .938614 | No |
+| JWST (c) moving floor, τ=.52, u=.06 | — | — | −.000528869 | Yes, step 472/16,834 |
+| JWST (d) free-slip floor, τ=.52, u=.06 | +1.12373 ±1.48503 | +1.33069 ±.00832 | .913358 | No |
+| JWST (e) moving floor, τ=.505, u=.03 | — | — | −.00223055 | Yes, step 332/33,667 |
+| Voyager (a) free-slip floor, τ=.505, u=.06 | +.72490 ±.01625 | +1.06360 ±.07292 | .933106 | No |
+| Voyager (b) free-slip + underbody gap fill, τ=.505, u=.06 | +.71839 ±.02305 | +1.02852 ±.07481 | .933772 | No |
+| Voyager (c) moving floor, τ=.52, u=.06 | +3.31969 ±.00321 | +2.25312 ±.00246 | .708242 | No |
+| Voyager (d) free-slip floor, τ=.52, u=.06 | +.92736 ±.00198 | +.99836 ±.00238 | .936338 | No |
+
+Recommendation for further validation: use τ=.6, u=.06, free-slip floor as the numerically quiet baseline (report-grid empty-tunnel core max velocity error 4.63e−6 and fixed-reference Cp RMS 2.00e−4). Do not promote this to a validated body-Cd default: the executed JWST free-slip traces still have Cd standard deviations ≈1.1–1.5, and changing floor/τ shifts Voyager Cd by factors up to 4.6. The requested report-grid body matrix does not include τ=.6. Moving-floor settings remain unsuitable for JWST because both tested configurations reached negative density at floor/body-adjacent cells. Documented Cp-reference implementation commit: `031af37`; test: 9 passed.
