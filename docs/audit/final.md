@@ -59,3 +59,23 @@ is now `kinematic_viscosity=0.05` (unsteady wake); the assertions
 
 Verification: `pytest tests -m "not slow"` → 106 passed.  Slow GPU tests
 pending (Step 5).
+
+## Step 2 — README and GitHub
+
+- Rewrote `README.md` in the required section order (status banner, what it
+  is, quickstart, one sample image, validated table, known problems, what I
+  learned, roadmap, references/credits, LLM statement). Plain sentences, no
+  marketing words, concrete numbers only.
+- Validation table uses the numbers the tests actually check: Poiseuille
+  0.38%, cylinder/sphere *measured regression baselines* (explicitly labelled
+  as not-literature), and sphere-vs-Johnson&Patel within 20%.
+- GitHub: description set to the required WIP string; topics now
+  lattice-boltzmann-method, fluid-simulation, cfd,
+  computational-fluid-dynamics, cuda, gpu-computing, python. No
+  pyside6-desktop-application topic was present, so nothing to remove.
+- LICENSE (MIT) already existed. No personal paths in committed files
+  (grep-verified). No PyPI/publish config in pyproject.toml.
+- README links `docs/audit/` for the logs.
+- Quickstart timing "about two minutes" is from a preview run that shared
+  the GPU with a slow test; re-measure in Step 5 and correct if needed.
+  **UNVERIFIED** until then.
