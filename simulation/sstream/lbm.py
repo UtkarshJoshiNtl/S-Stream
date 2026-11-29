@@ -704,6 +704,22 @@ class LbmSolver:
             )
         self.f, self.f_new = self.f_new, self.f
         self.steps += 1
+        rho = self.rho.numpy()
+        invalid = (~np.isfinite(rho)) | (rho <= 0.0)
+        if invalid.any():
+            cell = tuple(int(v) for v in np.argwhere(invalid)[0])
+            value = float(rho[cell])
+            raise RuntimeError(
+                f"invalid density at step {self.steps}, cell {cell}: rho={value}"
+            )
+        velocity = self.u.numpy()
+        invalid_velocity = ~np.isfinite(velocity).all(axis=-1)
+        if invalid_velocity.any():
+            cell = tuple(int(v) for v in np.argwhere(invalid_velocity)[0])
+            raise RuntimeError(
+                f"non-finite velocity at step {self.steps}, cell {cell}: "
+                f"u={velocity[cell].tolist()}"
+            )
 
     def run(self, steps: int) -> None:
         for _ in range(int(steps)):
