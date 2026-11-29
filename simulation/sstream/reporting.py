@@ -46,6 +46,9 @@ class ReportData:
     convergence_tol: float | None = None
     freestream_lattice: float = 0.0
     freestream_probe_x: int = 0
+    cd_std: float = 0.0
+    cl_std: float = 0.0
+    reference_area: float = 0.0
     warnings: list[str] = field(default_factory=list)
     model_name: str = ""
     # Optional placed surface mesh (tunnel metres) for the cover pages.
@@ -72,6 +75,9 @@ class ReportData:
             cd=float(result.cd),
             cl=float(result.cl),
             cl_amplitude=float(result.cl_amplitude),
+            cd_std=float(getattr(result, "cd_std", 0.0)),
+            cl_std=float(getattr(result, "cl_std", 0.0)),
+            reference_area=float(getattr(result, "reference_area", 0.0)),
             steps=int(result.steps),
             elapsed=float(result.elapsed),
             device=str(result.device),
@@ -154,6 +160,21 @@ def _extent_x(tunnel: TunnelSpec) -> tuple[float, float]:
     return (tunnel.x_min, tunnel.x_max)
 
 
+def _effective_reynolds(data: ReportData) -> float:
+    units, fluid = data.units, data.fluid
+    return (
+        units.u_lattice
+        * (fluid.reference_length / units.dx)
+        / units.nu_lattice
+    )
+
+
+def _u_inf(data: ReportData) -> float:
+    """Measured freestream in lattice units, for U/U_inf normalisation."""
+    u = float(data.freestream_lattice)
+    return u if np.isfinite(u) and u > 0.0 else float(data.units.u_lattice)
+
+
 def _summary_lines(data: ReportData) -> list[str]:
     tunnel, fluid, units = data.tunnel, data.fluid, data.units
     lines = [
@@ -162,13 +183,15 @@ def _summary_lines(data: ReportData) -> list[str]:
         f"grid {tunnel.grid_shape[0]}x{tunnel.grid_shape[1]}x{tunnel.grid_shape[2]} "
         f"({data.tunnel.cell_count:,} cells)",
         f"fluid: U={fluid.speed:.3g} m/s, nu={fluid.kinematic_viscosity:.3g} m^2/s, "
-        f"Re={fluid.reynolds:.3g}",
+        f"Re={fluid.reynolds:.3g} (requested, not simulated); "
+        f"Re_eff={_effective_reynolds(data):.3g} (lattice)",
         f"lattice: dx={units.dx:.4g} m, dt={units.dt:.4g} s, u={units.u_lattice:.4g}, "
         f"tau={units.tau:.4f}, preset={data.preset.name} "
-        f"({data.preset.cells_streamwise} cells, {data.preset.steps} steps)",
+        f"({data.preset.cells_streamwise} cells, {data.steps} steps run)",
         f"resolution: {data.preset.name} grid; use --cells/--quality final for finer "
         "voxelization, smoother figures, and longer force sampling",
-        f"result: Cd={data.cd:.4f}, Cl={data.cl:.4f}, |Cl|amp={data.cl_amplitude:.4f}, "
+        f"result: Cd={data.cd:.3g} ± {data.cd_std:.3g}, Cl={data.cl:.3g} ± {data.cl_std:.3g}, "
+        f"|Cl|amp={data.cl_amplitude:.3g}, converged={data.converged}, "
         f"steps={data.steps}, elapsed={data.elapsed:.1f} s, device={data.device}",
     ]
     if data.converged is not None:
@@ -220,7 +243,7 @@ def _limitations_figure(data: ReportData):
         "Not validated for automotive-scale or high-Re external aero.",
         "Geometry is voxelized: thin features are lost and surfaces stair-step.",
         "Cd/Cl are indicative for shape/orientation comparison, not absolute drag.",
-        "Blockage is reported but not corrected; default walls are free-slip sides/roof with a moving floor unless --free-slip-walls is used.",
+        "Blockage is reported but not corrected; default walls are free-slip on all faces (--moving-floor opts into a moving floor).",
         "Streamlines are 2D slice streamlines from the stored velocity field, not 3D pathlines.",
         "Visual mode pins tau/u_lattice for stability; coefficients are not calibrated there.",
         "Grid is preset-limited; use --cells/--quality final for finer voxelization and longer sampling.",
@@ -322,7 +345,7 @@ def _slice_figure(data: ReportData):
     k = planes["top"]
     x, y, z = _cell_centers(tunnel)
     extent = (tunnel.x_min, tunnel.x_max, tunnel.y_min, tunnel.y_max)
-    speed = fields.speed(data.velocity[:, :, k, :])
+    speed = fields.speed(data.velocity[:, :, k, :]) / _u_inf(data)
     probe_x = int(np.clip(data.freestream_probe_x, 0, data.density.shape[0] - 1))
     probe_density = data.density[probe_x]
     probe_fluid = probe_density[~data.solid[probe_x]]
@@ -340,7 +363,7 @@ def _slice_figure(data: ReportData):
     cp_clim = (-cp_half, cp_half)
 
     fig, axes = plt.subplots(2, 2, figsize=(11, 9))
-    _imshow_scalar(axes[0, 0], speed.T, extent, "viridis", f"Velocity magnitude (x-y, z={zc:.2f} m)", "|u| (lattice)", _clim(speed))
+    _imshow_scalar(axes[0, 0], speed.T, extent, "viridis", f"Velocity magnitude (x-y, z={zc:.2f} m)", "U/U_inf", _clim(speed))
     _imshow_scalar(axes[0, 1], cp.T, extent, "RdBu_r", f"Pressure coefficient Cp (x-y, z={zc:.2f} m)", "Cp", cp_clim)
     _imshow_scalar(axes[1, 0], vort.T, extent, "magma", f"Vorticity magnitude (x-y, z={zc:.2f} m)", "|omega|", _clim(vort))
     _imshow_scalar(axes[1, 1], dye.T, extent, "inferno", f"Dye (x-y, z={zc:.2f} m)", "dye", (0.0, 1.0))
@@ -360,7 +383,7 @@ def _plane(data: ReportData, view: str):
         k = planes["top"]
         vel = data.velocity[:, :, k, :]
         solid = data.solid[:, :, k]
-        speed = fields.speed(vel)
+        speed = fields.speed(vel) / _u_inf(data)
         u, v = vel[..., 0].T, vel[..., 1].T
         return {
             "x": x, "y": y, "speed": speed.T, "u": u, "v": v,
@@ -371,7 +394,7 @@ def _plane(data: ReportData, view: str):
         j = planes["side"]
         vel = data.velocity[:, j, :, :]
         solid = data.solid[:, j, :]
-        speed = fields.speed(vel)
+        speed = fields.speed(vel) / _u_inf(data)
         u, v = vel[..., 0].T, vel[..., 2].T
         return {
             "x": x, "y": z, "speed": speed.T, "u": u, "v": v,
@@ -382,7 +405,7 @@ def _plane(data: ReportData, view: str):
         i = planes["front"]
         vel = data.velocity[i, :, :, :]
         solid = data.solid[i, :, :]
-        speed = fields.speed(vel)
+        speed = fields.speed(vel) / _u_inf(data)
         u, v = vel[..., 1].T, vel[..., 2].T
         return {
             "x": y, "y": z, "speed": speed.T, "u": u, "v": v,
@@ -407,7 +430,7 @@ def _streamline_figure(data: ReportData, view: str):
     ax.set_ylabel(plane["ylabel"])
     ax.set_title(f"{plane['title']} ({data.model_name or 'model'})")
     ax.set_aspect("equal", adjustable="box")
-    fig.colorbar(cf, ax=ax, label="|u| (lattice)", fraction=0.046, pad=0.04)
+    fig.colorbar(cf, ax=ax, label="U/U_inf", fraction=0.046, pad=0.04)
     if _nan_heavy(plane["speed"]):
         fig.text(0.5, 0.01, "warning: field contains NaN — solver went unstable; "
                  "this figure is invalid", ha="center", fontsize=9, color="tab:red")
@@ -522,7 +545,7 @@ def _cover_stats_rows(data: ReportData) -> list[tuple[str, str]]:
         ("Grid", f"{data.tunnel.grid_shape[0]} x {data.tunnel.grid_shape[1]} x "
                  f"{data.tunnel.grid_shape[2]} ({data.tunnel.cell_count:,} cells)"),
         ("Preset", f"{data.preset.name} ({data.preset.cells_streamwise} cells, "
-                   f"{data.preset.steps} steps)"),
+                   f"{data.steps} steps run)"),
     ]
     return rows
 

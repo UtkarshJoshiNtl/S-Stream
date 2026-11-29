@@ -210,10 +210,13 @@ def test_convergence_detector_reports_never_converged_when_tolerance_unmet():
         spacing=tunnel.grid_spacing,
         dimensions=shape,
     )
+    # nu=1.0 gave a steady Stokes wake that now legitimately converges inside
+    # the >=5-flow-through run; nu=0.05 keeps the wake unsteady so the
+    # never-converged reporting path is still exercised.
     plan = SolvePlan(
         mask=mask,
         tunnel=tunnel,
-        fluid=FluidSpec(kinematic_viscosity=1.0),
+        fluid=FluidSpec(kinematic_viscosity=0.05),
         preset=RunPreset("Test", 48, 400, "convergence test"),
         u_lattice=0.1,
         convergence_tol=1e-9,

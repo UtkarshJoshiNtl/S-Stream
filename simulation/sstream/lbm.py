@@ -71,12 +71,21 @@ WALL_FACES = ("x0", "x1", "y0", "y1", "z0", "z1")
 WALL_MODE_CODES = {"no_slip": 0, "free_slip": 1, "moving": 2}
 OUTLET_MODE_CODES = {"zero_gradient": 0, "fixed_density": 1}
 
-# Wind-tunnel defaults chosen from the empty-tunnel sweep in
-# simulation/scripts/diagnostics/data/tunnel_variant_summary.md.  The floor is a moving wall that
-# travels with the inlet stream so the vehicle does not sit in a thick no-slip
-# boundary layer; the sides and roof are specular so they do not build a slowly
-# growing boundary layer, and the outlet pins rho = 1 so mass cannot accumulate
-# in a closed tunnel.
+# Default wind-tunnel walls: every face specular (free-slip).  This is the
+# pipeline default; the moving-floor variant below stays available as an
+# option.  The Part 2 audit (docs/audit/part2.md) showed the moving floor can
+# go unstable at floor/body corners, so free-slip is the safe default.
+FREE_SLIP_TUNNEL_MODES = {
+    "y0": "free_slip",
+    "y1": "free_slip",
+    "z0": "free_slip",
+    "z1": "free_slip",
+}
+# Moving-floor tunnel walls (opt-in): the floor (z0) travels with the inlet
+# stream so the vehicle does not sit in a thick no-slip boundary layer; the
+# sides and roof are specular so they do not build a slowly growing boundary
+# layer, and the outlet pins rho = 1 so mass cannot accumulate in a closed
+# tunnel.
 TUNNEL_WALL_MODES = {
     "y0": "free_slip",
     "y1": "free_slip",
@@ -709,8 +718,16 @@ class LbmSolver:
         if invalid.any():
             cell = tuple(int(v) for v in np.argwhere(invalid)[0])
             value = float(rho[cell])
+            hint = (
+                " The moving floor can be unstable for floor-mounted bodies; "
+                "retry with the default free-slip floor (omit --moving-floor)."
+                if 2 in cfg._wall_codes
+                else ""
+            )
             raise RuntimeError(
-                f"invalid density at step {self.steps}, cell {cell}: rho={value}"
+                f"invalid density at step {self.steps}, cell {cell}: rho={value}. "
+                f"The run is numerically unstable; lower --u-lattice, raise "
+                f"--tau, or coarsen the grid.{hint}"
             )
         velocity = self.u.numpy()
         invalid_velocity = ~np.isfinite(velocity).all(axis=-1)

@@ -31,8 +31,8 @@ from .lattice import (
     clamp_visual_tau,
 )
 from .lbm import (
+    FREE_SLIP_TUNNEL_MODES,
     TUNNEL_OUTLET_MODE,
-    TUNNEL_WALL_MODES,
     WALL_FACES,
     WALL_MODE_CODES,
     LbmConfig,
@@ -57,6 +57,13 @@ class SolveCancelled(Exception):
     """Raised when the caller asks a running solve to stop."""
 
 
+# Minimum simulated time per run, in tunnel flow-throughs.  Shorter runs
+# average over too little flow to report a coefficient honestly.
+MIN_FLOW_THROUGHS = 5.0
+# Flow-throughs at the end of the run used for the reported mean/std.
+AVERAGING_FLOW_THROUGHS = 2.0
+
+
 @dataclass(frozen=True)
 class SolvePlan:
     mask: VoxelResult
@@ -74,6 +81,11 @@ class SolvePlan:
     placement: dict | None = None
     wall_modes: dict[str, str] | None = None
     moving_wall_speed: float | None = None
+    # Minimum relaxation time.  The viscosity-derived tau for air on a
+    # practical grid is ~0.500002, which is under-resolved; the CLI defaults
+    # this to 0.6 (the audit's "numerically quiet" baseline).  0.0 keeps the
+    # pure physics conversion for validation runs.
+    min_tau: float = 0.0
     # Advect the passive dye every step.  Only the figure path reads it, so
     # headless coefficient runs can skip the extra kernel entirely.
     dye: bool = True
@@ -132,6 +144,14 @@ class SolveResult:
     freestream_probe_x_secondary: int = 0
     blockage: float = 0.0
     sample_steps: list[int] = field(default_factory=list)
+    # Statistics over the averaging window (the last AVERAGING_FLOW_THROUGHS
+    # flow-throughs of the run).  cd/cl/force are means over that window;
+    # cd_std/cl_std are the sample standard deviations inside it.
+    cd_std: float = 0.0
+    cl_std: float = 0.0
+    wall_modes: dict[str, str] = field(default_factory=dict)
+    # Frontal (silhouette) area in m^2 used to normalise Cd.
+    reference_area: float = 0.0
     # Optional surface mesh (placed/oriented, tunnel metres) for report
     # cover pages.  Populated by the CLI; None for headless/library runs.
     mesh_points: np.ndarray | None = None
@@ -145,6 +165,20 @@ class SolveResult:
     @property
     def reynolds(self) -> float:
         return self.fluid.reynolds
+
+    @property
+    def effective_reynolds(self) -> float:
+        """Re based on reference length and the *simulated* lattice viscosity.
+
+        This is the Reynolds number the run actually sees; ``reynolds`` is
+        the requested SI value, which a tau floor or visual pin can leave
+        un-simulated.
+        """
+        return (
+            self.units.u_lattice
+            * (self.fluid.reference_length / self.units.dx)
+            / self.units.nu_lattice
+        )
 
 
 def freestream_probe_x(solid: np.ndarray, upstream_body_lengths: float = 1.5) -> int:
@@ -187,9 +221,20 @@ def run_case(
         tunnel.cell_size,
         u_lattice=u_lattice,
         smagorinsky=smagorinsky,
+        min_tau=plan.min_tau,
     )
     if plan.visual:
         units = units.with_tau(clamp_visual_tau(units.tau))
+
+    # Every run covers at least MIN_FLOW_THROUGHS flow-throughs and averages
+    # over the last AVERAGING_FLOW_THROUGHS of them, so a short preset cannot
+    # silently report an unconverged coefficient.
+    per_flow_through = steps_per_flow_through(tunnel.length, fluid.speed, units.dt)
+    steps = max(
+        1,
+        int(preset.steps),
+        int(np.ceil(MIN_FLOW_THROUGHS * per_flow_through)),
+    )
 
     # --- Snapshot plan: decide the steps, estimate disk, refuse early. ---
     cells_early = shape[0] * shape[1] * shape[2]
@@ -201,10 +246,7 @@ def run_case(
         raise ValueError("snapshots require --snapshot-count N >= 1")
     if snap_dir is not None:
         snap_dir.mkdir(parents=True, exist_ok=True)
-        per_flow_through = steps_per_flow_through(tunnel.length, fluid.speed, units.dt)
-        snap_steps = snapshot_steps(
-            max(1, int(preset.steps)), per_flow_through, plan.snapshot_count
-        )
+        snap_steps = snapshot_steps(steps, per_flow_through, plan.snapshot_count)
         estimated = snapshot_bytes(cells_early, len(snap_steps), plan.snapshot_dtype)
         free = check_disk(snap_dir, estimated)
         report(
@@ -216,6 +258,9 @@ def run_case(
 
     report(1, "Preparing solver")
     check()
+    wall_modes = (
+        plan.wall_modes if plan.wall_modes is not None else FREE_SLIP_TUNNEL_MODES
+    )
     solver = LbmSolver(
         LbmConfig(
             shape=shape,
@@ -223,7 +268,7 @@ def run_case(
             smagorinsky=smagorinsky,
             periodic=(False, False, False),
             inlet_speed=u_lattice,
-            wall_modes=plan.wall_modes if plan.wall_modes is not None else TUNNEL_WALL_MODES,
+            wall_modes=wall_modes,
             outlet_mode=TUNNEL_OUTLET_MODE,
             moving_wall_speed=(
                 plan.moving_wall_speed
@@ -244,7 +289,6 @@ def run_case(
         else None
     )
 
-    steps = max(1, int(preset.steps))
     start = steps // 2
     sample_every = max(1, (steps - start) // 160)
     x_probe = freestream_probe_x(plan.mask.solid)
@@ -362,13 +406,32 @@ def run_case(
 
     area = fields.frontal_area(plan.mask.solid, tunnel.grid_spacing)
     # Cd uses the *measured* freestream at the upstream probe, averaged over
-    # the same force window as the force samples.  The nominal inlet speed is
-    # only a setup parameter: a boundary layer or an unsettled tunnel makes it
-    # differ from the flow the body actually sees.
-    u_ref = float(np.mean(probe_speeds)) if probe_speeds else u_lattice
+    # the averaging window (the last AVERAGING_FLOW_THROUGHS flow-throughs).
+    # The nominal inlet speed is only a setup parameter: a boundary layer or
+    # an unsettled tunnel makes it differ from the flow the body actually sees.
+    sample_arr = np.asarray(sample_steps, dtype=np.int64)
+    avg_start_step = final_step - int(
+        round(AVERAGING_FLOW_THROUGHS * per_flow_through)
+    )
+    avg_mask = sample_arr >= avg_start_step
+    if avg_mask.sum() < 3:
+        # Too few samples inside the window (very short or cancelled run):
+        # fall back to the whole trace rather than report a 1-sample mean.
+        avg_mask = np.ones(len(sample_arr), dtype=bool)
+    probe_arr = np.asarray(probe_speeds, dtype=np.float64)
+    probe2_arr = np.asarray(probe_speeds2, dtype=np.float64)
+    u_ref = (
+        float(probe_arr[avg_mask].mean())
+        if probe_arr.size and avg_mask.any()
+        else u_lattice
+    )
     if not np.isfinite(u_ref) or u_ref <= 0.0:
         u_ref = u_lattice
-    u_ref2 = float(np.mean(probe_speeds2)) if probe_speeds2 else u_ref
+    u_ref2 = (
+        float(probe2_arr[avg_mask].mean())
+        if probe2_arr.size and avg_mask.any()
+        else u_ref
+    )
     if not np.isfinite(u_ref2) or u_ref2 <= 0.0:
         u_ref2 = u_ref
     u_ref_physical = u_ref * units.dx / units.dt
@@ -376,6 +439,7 @@ def run_case(
     scale = fluid.density * units.dx**4 / units.dt**2 / (dynamic_pressure_ref * area)
     drag = np.asarray(drag, dtype=np.float64)
     lift = np.asarray(lift, dtype=np.float64)
+    lateral = np.asarray(lateral, dtype=np.float64)
     # A body in a +x-going flow is pushed downstream: force on the body in
     # +x is positive drag, so Cd uses +force[0] without any sign flip.
     cd_trace = drag * scale
@@ -387,12 +451,24 @@ def run_case(
         or not np.isfinite(density).all()
         or not np.isfinite(cd_trace).all()
     )
+    cd_window = cd_trace[avg_mask] if cd_trace.size else cd_trace
+    cl_window = cl_trace[avg_mask] if cl_trace.size else cl_trace
     mean_force = np.array(
         [
-            drag.mean() if drag.size else 0.0,
-            np.mean(lateral) if lateral else 0.0,
-            lift.mean() if lift.size else 0.0,
+            float(drag[avg_mask].mean()) if drag.size else 0.0,
+            float(lateral[avg_mask].mean()) if lateral.size else 0.0,
+            float(lift[avg_mask].mean()) if lift.size else 0.0,
         ]
+    )
+    cd_std = (
+        float(cd_window.std(ddof=1))
+        if cd_window.size > 1
+        else 0.0
+    )
+    cl_std = (
+        float(cl_window.std(ddof=1))
+        if cl_window.size > 1
+        else 0.0
     )
 
     if plan.convergence_tol is not None and converged is not True:
@@ -472,9 +548,17 @@ def run_case(
         dye=dye_field,
         density=density,
         force=mean_force,
-        cd=float(cd_trace.mean()) if cd_trace.size else 0.0,
-        cl=float(cl_trace.mean()) if cl_trace.size else 0.0,
-        cl_amplitude=float(0.5 * (cl_trace.max() - cl_trace.min())) if cl_trace.size else 0.0,
+        cd=float(cd_window.mean()) if cd_window.size else 0.0,
+        cl=float(cl_window.mean()) if cl_window.size else 0.0,
+        cl_amplitude=(
+            float(0.5 * (cl_window.max() - cl_window.min()))
+            if cl_window.size
+            else 0.0
+        ),
+        cd_std=cd_std,
+        reference_area=float(area),
+        cl_std=cl_std,
+        wall_modes=dict(wall_modes),
         freestream_lattice=u_ref,
         freestream_probe_x=x_probe,
         freestream_lattice_secondary=u_ref2,

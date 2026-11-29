@@ -79,6 +79,14 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--u-lattice", type=float, default=0.06, help="lattice inlet speed"
     )
+    parser.add_argument(
+        "--tau",
+        type=str,
+        default="0.6",
+        metavar="TAU|auto",
+        help="minimum relaxation time (default 0.6; 'auto' uses only the "
+        "stability floor, matching the physical viscosity)",
+    )
     add_orientation_args(parser)
     parser.add_argument(
         "--snapshots",
@@ -165,10 +173,18 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="write report.pdf only",
     )
-    parser.add_argument(
+    wall_group = parser.add_mutually_exclusive_group()
+    wall_group.add_argument(
+        "--moving-floor",
+        action="store_true",
+        help="opt-in: moving floor tunnel walls (can be unstable for "
+        "floor-mounted bodies; the default is free-slip on all walls)",
+    )
+    wall_group.add_argument(
         "--free-slip-walls",
         action="store_true",
-        help="use free-slip on all tunnel walls instead of the moving-floor tunnel setup",
+        help="use free-slip on all tunnel walls (same as the default; kept "
+        "for explicitness)",
     )
     parser.add_argument(
         "--validate",
@@ -212,6 +228,23 @@ def main(argv: list[str] | None = None) -> int:
     device = pick_device()
     u_lattice = args.u_lattice
     smagorinsky = args.smagorinsky
+    if args.tau.strip().lower() == "auto":
+        min_tau = 0.0
+    else:
+        try:
+            min_tau = float(args.tau)
+        except ValueError:
+            print(f"sstream: --tau must be a number or 'auto', got {args.tau!r}",
+                  file=sys.stderr)
+            return 1
+        if min_tau < 0.0:
+            print("sstream: --tau must be >= 0", file=sys.stderr)
+            return 1
+    wall_modes = (
+        VALIDATION_WALL_MODES
+        if args.free_slip_walls
+        else (TUNNEL_WALL_MODES if args.moving_floor else None)
+    )
     target = resolve_target_cells(args.quality, args.cells)
     
     surface = load_surface(args.mesh, decimate=args.decimate)
@@ -286,7 +319,8 @@ def main(argv: list[str] | None = None) -> int:
             visual=args.visual,
             convergence_tol=args.convergence_tol,
             convergence_window=args.convergence_window,
-            wall_modes=VALIDATION_WALL_MODES if args.free_slip_walls else None,
+            wall_modes=wall_modes,
+            min_tau=min_tau,
             dye=bool(args.report or args.figures or args.pdf or args.save_fields),
             snapshots_dir=args.snapshots,
             snapshot_count=args.snapshot_count,
@@ -355,7 +389,7 @@ def main(argv: list[str] | None = None) -> int:
             "freestream_probe_x": int(result.freestream_probe_x),
             "freestream_probe_x_secondary": int(result.freestream_probe_x_secondary),
             "blockage": float(result.blockage),
-            "wall_modes": dict(plan.wall_modes) if plan.wall_modes is not None else dict(TUNNEL_WALL_MODES),
+            "wall_modes": dict(result.wall_modes),
             "outlet_mode": TUNNEL_OUTLET_MODE,
             "convergence_tol": result.convergence_tol,
             "converged": result.converged,
@@ -367,6 +401,17 @@ def main(argv: list[str] | None = None) -> int:
                     "cd": float(result.cd),
                     "cl": float(result.cl),
                     "cl_amplitude": float(result.cl_amplitude),
+                    "cd_std": float(result.cd_std),
+                    "cl_std": float(result.cl_std),
+                    "effective_reynolds": float(result.effective_reynolds),
+                    "reference_area_m2": float(result.reference_area),
+                    "cd_area_m2": float(result.cd * result.reference_area),
+                    "drag_force_n": float(
+                        result.force[0]
+                        * result.fluid.density
+                        * result.units.dx**4
+                        / result.units.dt**2
+                    ),
                 }
             )
         if result.snapshot_dir:

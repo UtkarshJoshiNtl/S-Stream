@@ -14,31 +14,47 @@ from . import fields
 from .pipeline import SolveResult
 
 
+def _g2(value: float) -> str:
+    """Two significant digits, the precision this report claims."""
+    return f"{value:.2g}"
+
+
 def summary(result: SolveResult, model_name: str, *, visual: bool = False) -> str:
     tunnel = result.tunnel
     fluid = result.fluid
     nx, ny, nz = tunnel.grid_shape
-    area = fields.frontal_area(result.mask.solid, tunnel.grid_spacing)
+    area = result.reference_area or fields.frontal_area(
+        result.mask.solid, tunnel.grid_spacing
+    )
     peak = float(np.sqrt(np.sum(result.velocity**2, axis=-1)).max())
     rows = [
-        "S-Stream — wind tunnel report",
+        "S-Stream — wind tunnel report — Low-Reynolds comparison",
         "",
         f"Model          {model_name}",
         f"Preset         {result.preset.name} ({result.preset.cells_streamwise} cells streamwise)",
         f"Grid           {nx} x {ny} x {nz}  ({result.cells:,} cells)",
         f"Solid cells    {result.mask.solid_count:,}",
-        f"Frontal area   {area:.4f} m²",
+        f"Reference area {area:.4f} m²  (voxel silhouette, x-normal)",
         "",
         f"Air speed      {fluid.speed:.1f} m/s  (nominal inlet)",
         f"Freestream     {result.freestream_lattice * result.units.dx / result.units.dt:.3f} m/s "
         f"(u={result.freestream_lattice:.4f}) from probe plane x={result.freestream_probe_x}, "
-        "1.5 body lengths upstream, averaged over the force window; used for Cd/Cl",
+        "1.5 body lengths upstream, averaged over the last 2 flow-throughs; used for Cd/Cl",
         *_reynolds_rows(result),
     ]
     if not visual:
-        rows.append(f"Cd             {result.cd:.3f}")
-        rows.append(f"Cl (up)        {result.cl:+.3f}")
-        rows.append(f"Cl unsteady    ±{result.cl_amplitude:.3f}  (half peak-to-peak)")
+        converged = "CONVERGED" if result.converged is True else "NOT CONVERGED"
+        rows += [
+            f"Cd             {_g2(result.cd)} ± {_g2(result.cd_std)}  "
+            "(mean ± std, last 2 flow-throughs)",
+            f"CdA            {_g2(result.cd * area)} m²  (Cd × reference area)",
+            f"Drag force     {_g2(result.force[0] * fluid.density * result.units.dx**4 / result.units.dt**2)} N",
+            f"Cl (up)        {result.cl:+.2g} ± {_g2(result.cl_std)}",
+            f"Cl unsteady    ±{_g2(result.cl_amplitude)}  (half peak-to-peak)",
+            f"Convergence    {converged}",
+        ]
+        if result.cd < 0.0:
+            rows.append("UNPHYSICAL: Cd < 0 — check setup (body placement, walls, units)")
     if result.units.viscosity_clamped:
         rows.append("Coefficients   UNCALIBRATED: lattice viscosity was clamped")
     rows += [
@@ -50,8 +66,9 @@ def summary(result: SolveResult, model_name: str, *, visual: bool = False) -> st
         "",
         "Method",
         "  D3Q19 lattice Boltzmann, Guo forcing, Smagorinsky eddy viscosity.",
-        "  Tunnel walls: run-configured (default slip sides/roof, moving floor;",
-        "  --free-slip-walls uses slip walls), fixed-density outlet.",
+        "  Tunnel walls: free-slip on all faces by default (--moving-floor opts",
+        "  into a moving floor; --free-slip-walls is the same as the default),",
+        "  fixed-density outlet.",
         "  Pressure is the LBM equation of state p = cs² rho.  Cd uses the voxel",
         "  silhouette as the reference area and the probe freestream above, not",
         "  the nominal inlet speed.",
@@ -76,13 +93,10 @@ def summary(result: SolveResult, model_name: str, *, visual: bool = False) -> st
 
 def _reynolds_rows(result: SolveResult) -> list[str]:
     fluid = result.fluid
-    effective_reynolds = (
-        result.units.u_lattice
-        * (fluid.reference_length / result.units.dx)
-        / result.units.nu_lattice
-    )
     return [
-        f"Re requested   {result.reynolds:,.0f}  (reference length {fluid.reference_length:.2f} m)",
-        f"Re effective   {effective_reynolds:,.0f}  (lattice viscosity; "
+        f"Re effective   {result.effective_reynolds:,.0f}  (lattice viscosity; "
+        f"this is what is simulated; "
         f"{'clamped' if result.units.viscosity_clamped else 'unclamped'})",
+        f"Re requested   {result.reynolds:,.0f}  (reference length "
+        f"{fluid.reference_length:.2f} m; requested, not simulated)",
     ]
