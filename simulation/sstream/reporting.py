@@ -323,7 +323,13 @@ def _slice_figure(data: ReportData):
     x, y, z = _cell_centers(tunnel)
     extent = (tunnel.x_min, tunnel.x_max, tunnel.y_min, tunnel.y_max)
     speed = fields.speed(data.velocity[:, :, k, :])
-    cp = fields.pressure_coefficient(data.density, data.units.u_lattice)[:, :, k]
+    probe_x = int(np.clip(data.freestream_probe_x, 0, data.density.shape[0] - 1))
+    probe_density = data.density[probe_x]
+    probe_fluid = probe_density[~data.solid[probe_x]]
+    rho_ref = float(probe_fluid.mean()) if probe_fluid.size else float(probe_density.mean())
+    cp = fields.pressure_coefficient(
+        data.density, data.units.u_lattice, reference_density=rho_ref
+    )[:, :, k]
     vort = np.linalg.norm(data.vorticity[:, :, k, :], axis=-1)
     dye = data.dye[:, :, k]
     zc = float(z[k])

@@ -45,6 +45,16 @@ def test_pressure_coefficient_follows_the_lattice_equation_of_state():
     assert cp[2] == pytest.approx(-expected, rel=1e-5)
 
 
+def test_uniform_flow_has_zero_cp_relative_to_measured_probe_density():
+    # Analytic uniform-pressure expectation: p-p_ref = 0 everywhere.
+    rho_probe = 1.0042
+    density = np.full((7, 5, 3), rho_probe, dtype=np.float32)
+    cp = fields.pressure_coefficient(
+        density, u_lattice=0.06, reference_density=rho_probe
+    )
+    assert np.allclose(cp, 0.0, atol=1e-7)
+
+
 def test_force_conversion_returns_cd_and_vertical_cl():
     units = LatticeUnits(dx=1.0, dt=1.0, u_lattice=0.1, tau=0.6)
     fluid = FluidSpec(speed=10.0, density=1.0, kinematic_viscosity=1e-5)

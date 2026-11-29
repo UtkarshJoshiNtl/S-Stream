@@ -80,11 +80,17 @@ def force_coefficients(
     return (float(force[0] * scale / dynamic), float(force[2] * scale / dynamic))
 
 
-def pressure_coefficient(density: np.ndarray, u_lattice: float) -> np.ndarray:
-    """``Cp`` from the LBM equation of state, with the free stream at rest."""
+def pressure_coefficient(
+    density: np.ndarray,
+    u_lattice: float,
+    reference_density: float = 1.0,
+) -> np.ndarray:
+    """``Cp`` from the LBM equation of state relative to a reference density."""
     if u_lattice <= 0.0:
         return np.zeros_like(density, dtype=np.float32)
-    return (CS2 * (np.asarray(density, dtype=np.float32) - 1.0)) / (0.5 * u_lattice * u_lattice)
+    return (CS2 * (np.asarray(density, dtype=np.float32) - reference_density)) / (
+        0.5 * u_lattice * u_lattice
+    )
 
 
 _Q_SLAB_CELLS = 4_000_000  # max cells per x-slab for the S/Omega assembly
