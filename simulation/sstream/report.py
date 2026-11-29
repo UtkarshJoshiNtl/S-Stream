@@ -39,6 +39,8 @@ def summary(result: SolveResult, model_name: str, *, visual: bool = False) -> st
         rows.append(f"Cd             {result.cd:.3f}")
         rows.append(f"Cl (up)        {result.cl:+.3f}")
         rows.append(f"Cl unsteady    ±{result.cl_amplitude:.3f}  (half peak-to-peak)")
+    if result.units.viscosity_clamped:
+        rows.append("Coefficients   UNCALIBRATED: lattice viscosity was clamped")
     rows += [
         "",
         f"Lattice        u = {result.units.u_lattice:.3f}, tau = {result.units.tau:.6f}",
@@ -74,6 +76,13 @@ def summary(result: SolveResult, model_name: str, *, visual: bool = False) -> st
 
 def _reynolds_rows(result: SolveResult) -> list[str]:
     fluid = result.fluid
+    effective_reynolds = (
+        result.units.u_lattice
+        * (fluid.reference_length / result.units.dx)
+        / result.units.nu_lattice
+    )
     return [
-        f"Reynolds       {result.reynolds:,.0f}  (reference length {fluid.reference_length:.2f} m)"
+        f"Re requested   {result.reynolds:,.0f}  (reference length {fluid.reference_length:.2f} m)",
+        f"Re effective   {effective_reynolds:,.0f}  (lattice viscosity; "
+        f"{'clamped' if result.units.viscosity_clamped else 'unclamped'})",
     ]
