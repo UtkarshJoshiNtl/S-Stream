@@ -507,7 +507,8 @@ def _cover_stats_rows(data: ReportData) -> list[tuple[str, str]]:
         ("Vertices", stats.get("vertices", "n/a")),
         ("Faces", stats.get("faces", "n/a")),
         ("Watertight", "Yes" if stats.get("watertight") else "No"),
-        ("Surface area", _fmt_stat(stats.get("surface_area"))),
+        ("Source surface area (source units²)", _fmt_stat(stats.get("source_surface_area"))),
+        ("Placed surface area (m²)", _fmt_stat(stats.get("placed_surface_area_m2"))),
         ("Volume", _fmt_stat(stats.get("volume"))),
         ("Placed extents (x,y,z)", _fmt_stat(stats.get("extents"))),
         ("Tunnel", f"{data.tunnel.length:.3f} x {data.tunnel.width:.3f} x "

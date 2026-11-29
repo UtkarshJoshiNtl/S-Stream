@@ -317,7 +317,8 @@ def main(argv: list[str] | None = None) -> int:
         result.mesh_stats = {
             "vertices": int(surface.n_points),
             "faces": int(surface.n_cells),
-            "surface_area": float(surface.area),
+            "source_surface_area": float(surface.area),
+            "placed_surface_area_m2": float(build.mesh.area),
             "volume": volume,
             "watertight": watertight,
             "extents": (placed_bounds[:, 1] - placed_bounds[:, 0]).tolist(),
