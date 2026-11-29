@@ -1,0 +1,1 @@
+# Part 2 audit results`n`nCompact grid for diagnostics: 64×26×19 unless stated, 3,472 steps. Audit-only; no Part 2 solver behavior changed.`n`n| Item | Result | Raw numbers / evidence |`n|---|---|---|
