@@ -1,26 +1,27 @@
 # S-Stream
 
-**Status: work in progress.** The solver runs end to end on an NVIDIA GPU and
-writes a PDF report, but the physics is validated only for low-Reynolds
-canonical cases (channel flow, cylinder and sphere wakes at Re ≤ ~300). It is
-not validated for vehicle-scale or high-Reynolds flows. Every Cd it prints
-should be read as a relative comparison between shapes, not as a drag
-measurement.
-
-## What it is
+[![CI](https://github.com/UtkarshJoshiNtl/S-Stream/actions/workflows/test.yml/badge.svg)](https://github.com/UtkarshJoshiNtl/S-Stream/actions/workflows/test.yml)
+[![PyPI](https://img.shields.io/pypi/v/sstream-studio.svg)](https://pypi.org/project/sstream-studio/)
+[![physics: validated for low-Re canonical cases only](https://img.shields.io/badge/physics-validated%20low--Re%20only-orange)](https://github.com/UtkarshJoshiNtl/S-Stream#validation)
+[![not validated for high Reynolds](https://img.shields.io/badge/high--Re-not%20validated-red)](https://github.com/UtkarshJoshiNtl/S-Stream#limitations)
+[![GPU: NVIDIA Warp](https://img.shields.io/badge/GPU-NVIDIA%20Warp-76B900?logo=nvidia&logoColor=white)](https://nvidia.github.io/warp/)
+[![solver: D3Q19 LBM + Smagorinsky](https://img.shields.io/badge/solver-D3Q19%20LBM%20%2B%20Smagorinsky-blue)](https://github.com/UtkarshJoshiNtl/S-Stream)
 
 S-Stream is a headless wind-tunnel solver for surface meshes. It voxelizes an
 STL/OBJ/PLY model into a Cartesian grid, runs a D3Q19 lattice-Boltzmann
 simulation with Smagorinsky LES on an NVIDIA GPU through
-[Warp](https://nvidia.github.io/warp/), and writes a PDF report with force
-coefficients, field slices, and streamlines. There is no GUI: you run one
-command, it prints progress, and it writes files.
+[NVIDIA Warp](https://nvidia.github.io/warp/), and writes a PDF report with
+force coefficients, field slices, and streamlines. There is no GUI: you run
+one command, it prints progress, and it writes files.
 
-The physics is D3Q19 lattice Boltzmann with half-way bounce-back walls, Guo
-forcing, and a Smagorinsky-Lilly eddy-viscosity model. A CPU fallback exists
-through Warp but is only practical for tiny grids.
+## Sample report
 
-## Quickstart
+Sphere, Final grid + high quality (8.9M cells, converged at step 15,540).
+Pages 1–4 of the report; page 5 (setup) omitted.
+
+![Sphere report pages 1-4](docs/images/sphere_report.png)
+
+## CLI
 
 ```sh
 python -m pip install -e ./simulation
@@ -30,36 +31,48 @@ python -m sstream.cli simulation/assets/3d-files/sphere.stl --preset preview --r
 
 The last command voxelizes the sphere, solves for at least five tunnel
 flow-throughs, and writes `results/results.json`, `results/report.txt`,
-`results/report.pdf`, and `results/figures/*.png`. On an RTX 2050 the preview
-preset takes about two minutes.
+`results/report.pdf`, and `results/figures/*.png`.
 
-To check the solver against cases with known answers:
+### Commands
 
 ```sh
+# Solve a mesh
+python -m sstream.cli MODEL.stl --preset preview --report --out results
+
+# Validate the solver against known cases
 python -m sstream.cli --validate --out validation-results
 ```
 
-This runs plane Poiseuille flow against its exact solution and a cylinder
-wake at Re = 100 against stored baselines.
+### Meshes
 
-Useful flags: `--preset final` for the fine grid (tens of minutes),
-`--cells N` / `--quality low|medium|high|ultra` for explicit cell budgets,
-`--speed`, `--viscosity`, `--reference-length` for the flow, `--orient` and
-`--position-*` for model placement, `--snapshots DIR --snapshot-count N` for
-velocity fields, `--convergence-tol 0.01` to stop early on a steady force, and
-`--moving-floor` to opt into the moving-floor wall (off by default; it can be
-unstable for floor-mounted bodies).
+No meshes ship with the repo. Generate the built-in test shapes with
+`scripts/generate_models.py` (writes STLs into `simulation/assets/3d-files/`,
+gitignored), or bring your own STL/OBJ/PLY. Use `--decimate N` to reduce a
+large mesh before voxelization.
 
-## Sample report
+### Flow and model
 
-![Sphere report cover](docs/images/sphere_cover.png)
+- `--speed MPS` — freestream speed (default 30 m/s)
+- `--viscosity M2S` — kinematic viscosity
+- `--reference-length M` — reference length for Re and Cd
+- `--orient yaw,pitch,roll` — model orientation in degrees
+- `--position-x/y/z M` — model placement in the tunnel
+- `--model-length M` — override the model's reference length
 
-The PDF has four pages: a summary with the force coefficients and status
-badges, the field slices and streamlines around the body, the Cd/Cl history
-with the averaging window marked, and the setup plus an explicit limitations
-list.
+### Resolution and runtime
 
-## What is validated
+- `--preset preview|final` — bundled grid + step budgets
+- `--quality low|medium|high|ultra` — target cell count (overrides the
+  preset grid, scales the step count)
+- `--cells N` — exact target cell count
+- `--convergence-tol 0.01` — stop early when the force window is steady
+- `--snapshots DIR --snapshot-count N` — write velocity fields
+- `--report` / `--pdf` — text and PDF reports
+- `--moving-floor` — opt into the moving-floor wall (off by default; can be
+  unstable for floor-mounted bodies)
+- `--free-slip-walls` — explicit free-slip walls (the default)
+
+## Validation
 
 | Case | Metric | Measured | Reference | Status |
 |------|--------|----------|-----------|--------|
@@ -67,66 +80,32 @@ list.
 | Cylinder wake, Re = 100 | Cd | 1.583 | Measured baseline (confined, 13% blockage) | Pass |
 | Cylinder wake, Re = 100 | Strouhal | 0.184 | Measured baseline | Pass |
 | Cylinder wake, Re = 100 | Cl amplitude | 0.324 | Measured baseline | Pass |
-| Sphere drag, Re = 100/200/300 | Cd | 1.456 / 1.071 / 0.912 | Measured regression baselines (periodic lateral walls) | Pass |
-| Sphere drag, Re ≈ 100, tunnel walls | Cd | within 20% of 1.087 | Johnson & Patel (1999) | Pass |
+| Sphere drag, Re = 100/200/300 | Cd | 1.456 / 1.071 / 0.912 | Measured regression baselines | Pass |
+| Sphere drag, Re ≈ 100, tunnel walls | Cd | 1.182 | Johnson & Patel (1999), 1.087 | Pass (+8.8%) |
 
-Notes on the table:
+The "measured baseline" rows are regression tests: they pin this
+implementation's output so a code change cannot silently move it. They are
+not literature values, and the cylinder case is confined (13% blockage).
+Nothing above Re ≈ 300 is validated.
 
-- The cylinder and sphere "measured baseline" rows are regression tests: they
-  pin this implementation's output so a code change cannot silently move it.
-  They are not literature values. The cylinder case is confined (13%
-  blockage) and uses a different normalization than the classic Schafer &
-  Turek benchmark, so its Cd is not comparable to the unconfined Cd ≈ 1.3.
-- The sphere-vs-literature row uses free-slip tunnel walls and compares
-  against Johnson & Patel's Cd = 1.087 with a 20% tolerance. The measured
-  value is printed by `tests/test_sphere_re100.py`.
-- Nothing above Re ≈ 300 is validated. See `docs/audit/` for the run logs
-  behind these numbers.
+## Limitations
 
-## Known problems
-
-- **The simulated Reynolds number is far below the requested one.** For air
-  at the default grid the viscosity-derived relaxation time is about 0.500002,
-  which is under-resolved, so runs use a tau floor of 0.6. That makes the
-  effective Reynolds number a few tens, not the 2.4 × 10⁶ a car at 30 m/s
-  would have. Reports label every run "Low-Reynolds comparison" and print
-  both the effective and the requested (not simulated) Reynolds number.
+- **The simulated Reynolds number is far below the requested one.** The
+  viscosity-derived relaxation time sits under the stability floor, so runs
+  use a tau floor and the effective Reynolds number is a few tens — not the
+  millions a car at 30 m/s would have. Reports print both numbers and label
+  every run "Low-Reynolds comparison".
 - **Cd is not calibrated.** It is meaningful for comparing shapes and
-  orientations of the same model at the same settings. It is not a drag
-  figure to quote against a wind-tunnel measurement.
+  orientations of the same model at the same settings, not as a drag figure
+  to quote against a wind-tunnel measurement.
 - **Voxelization loses detail.** Thin panels, sharp edges, and features below
-  the cell size are stair-stepped or dropped. The report prints the voxel
-  count and warns when the mesh was not watertight.
+  the cell size are stair-stepped or dropped. Non-watertight meshes are
+  repaired and the report says so.
 - **The tunnel is confined.** Blockage is measured and reported but not
-  corrected, and wall interference is part of every number.
-- **The moving floor is opt-in.** `--moving-floor` gives the floor the inlet
-  velocity, which suits floor-mounted bodies, but the audit runs showed it
-  can go unstable at floor/body corners. The default is free-slip on all
-  walls.
+  corrected; wall interference is part of every number.
 - **No high-Re validation.** At these grids the boundary layer is far below
   the cell size and the eddy-viscosity floor is doing real work.
-
-## What I learned
-
-The force calculation was the subtlest part. Momentum exchange across
-bounce-back links counts the full population, so a body resting on a wall
-felt the ambient lattice pressure (cs²ρ ≈ 0.33) with no balancing term from
-the other side; Cl and Cz for floor-mounted bodies came out in the tens.
-Subtracting the rest-state equilibrium population from each link fixed it
-without changing the drag of a floating body.
-
-Storing populations as `f[q, x, y, z]` instead of `f[x, y, z, q]` made the
-streaming loads coalesce and was worth more than the occupancy tuning that
-followed it (which was a null result). The outlet boundary matters too:
-pinning density at the outlet keeps mass from accumulating in the closed
-tunnel, and a probe plane one to two body lengths upstream of the body gives
-a freestream measurement that differs from the nominal inlet speed by an
-amount the report now states.
-
-The validation methodology mattered as much as the solver. Regression
-baselines separate "the code changed" from "the physics is wrong", and
-printing the effective Reynolds number next to the requested one is what
-made the tau-floor compromise visible instead of hidden.
+- **The moving floor is opt-in** and can go unstable at floor/body corners.
 
 ## Roadmap
 
@@ -134,12 +113,14 @@ made the tau-floor compromise visible instead of hidden.
   bodies once the grid can resolve the boundary layer.
 - Halve population memory (float16 storage, single-buffer streaming) to
   reach finer grids inside the VRAM budget.
+- Replace voxelization with a higher-fidelity geometry representation
+  (octree / level-set) so thin features survive.
 - A non-reflecting outlet and a runtime Mach guard that pauses instead of
   warning.
 - Windows packaging; the solver is developed on Linux and must run on
   Windows.
 
-## References and credits
+## Credits
 
 - Johnson, T. A., & Patel, V. C. (1999). Flow past a sphere up to a
   Reynolds number of 300. *Journal of Fluid Mechanics*, 378, 19–70.
@@ -147,14 +128,12 @@ made the tau-floor compromise visible instead of hidden.
   around a cylinder. *Notes on Numerical Fluid Mechanics*, 52, 547–566.
 - The solver design was informed by
   [ProjectPhysX/FluidX3D](https://github.com/ProjectPhysX/FluidX3D). No
-  FluidX3D source was copied; `REFERENCES.md` records the license rules and
-  the idea-by-idea accounting.
-- `simulation/learnings.md` is the development journal; `docs/audit/` holds
-  the validation run logs.
+  FluidX3D source was copied; `docs/REFERENCES.md` records the license rules
+  and the idea-by-idea accounting.
 
 ## LLM tools statement
 
 Parts of this codebase were written with AI coding assistants. The physics
 choices (lattice model, boundary conditions, force formulation, unit
 conversions) were checked against the cited literature and the validation
-tests above; the audit trail is in `docs/audit/` and `simulation/learnings.md`.
+tests above.

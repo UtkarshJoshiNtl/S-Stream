@@ -25,6 +25,6 @@ directory `assets/3d-files/` is gitignored.
 ## Custom models
 
 S-Stream is built for custom models: pass any `.stl`/`.obj`/`.ply` to
-`sstream path/to/model.stl`. Place and orient it first with
-`sstream-place` if needed. Nothing in the repo depends on a specific
+`sstream path/to/model.stl` and orient it with the `--orient/--up/--flip/
+--yaw/--pitch/--fraction` flags. Nothing in the repo depends on a specific
 custom mesh.

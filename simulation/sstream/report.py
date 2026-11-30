@@ -11,6 +11,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import fields
+from .lattice import TAU_MIN
 from .pipeline import SolveResult
 
 
@@ -49,20 +50,25 @@ def summary(result: SolveResult, model_name: str, *, visual: bool = False) -> st
             "(mean ± std, last 2 flow-throughs)",
             f"CdA            {_g2(result.cd * area)} m²  (Cd × reference area)",
             f"Drag force     {_g2(result.force[0] * fluid.density * result.units.dx**4 / result.units.dt**2)} N",
-            f"Cl (up)        {result.cl:+.2g} ± {_g2(result.cl_std)}",
+            f"Cl (+z)        {result.cl:+.2g} ± {_g2(result.cl_std)}  (vertical, floor-mounted)",
             f"Cl unsteady    ±{_g2(result.cl_amplitude)}  (half peak-to-peak)",
             f"Convergence    {converged}",
         ]
         if result.cd < 0.0:
             rows.append("UNPHYSICAL: Cd < 0 — check setup (body placement, walls, units)")
     if result.units.viscosity_clamped:
-        rows.append("Coefficients   UNCALIBRATED: lattice viscosity was clamped")
+        rows.append(
+            "Coefficients   UNCALIBRATED: tau fixed at "
+            f"{result.units.tau:.4g} (stability floor {TAU_MIN}); the requested "
+            "viscosity is not simulated"
+        )
     rows += [
         "",
         f"Lattice        u = {result.units.u_lattice:.3f}, tau = {result.units.tau:.6f}",
         f"Eddy viscosity Cs = {result.units.smagorinsky:.2f}",
         f"Peak |u|/U∞    {peak / result.units.u_lattice:.2f}",
-        f"Steps          {result.steps:,} in {result.elapsed:.1f} s on {result.device}",
+        f"Steps          {result.steps:,} in {result.elapsed:.1f} s on {result.device} "
+        f"({result.cells * result.steps / max(result.elapsed, 1e-9) / 1e6:.1f} MLUPs)",
         "",
         "Method",
         "  D3Q19 lattice Boltzmann, Guo forcing, Smagorinsky eddy viscosity.",

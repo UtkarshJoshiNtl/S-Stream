@@ -12,8 +12,10 @@ force history.  Nothing in here decides how the result looks.
 
 from __future__ import annotations
 
+import os
 import time
 import warnings as py_warnings
+from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -38,6 +40,13 @@ from .lbm import (
     LbmConfig,
     LbmSolver,
 )
+
+# Set SSTREAM_PROFILE=1 to time each phase of the per-step loop and print a
+# breakdown at the end of the run.  This is how host-side stalls (GPU->CPU
+# readbacks, Python work) are found: whichever phase dominates wall time is
+# the bottleneck, regardless of what the GPU is doing.
+_PROFILE = os.environ.get("SSTREAM_PROFILE") == "1"
+_phase: dict[str, float] = defaultdict(float)
 from .preview import RunPreset
 from .quality import WARMUP_STEPS, format_bytes
 from .schema import FluidSpec, TunnelSpec
@@ -212,6 +221,7 @@ def run_case(
             raise SolveCancelled()
 
     tunnel, fluid, preset = plan.tunnel, plan.fluid, plan.preset
+    _phase.clear()
     shape = tunnel.grid_shape
     u_lattice = VISUAL_U_LATTICE if plan.visual else plan.u_lattice
     smagorinsky = VISUAL_SMAGORINSKY if plan.visual else plan.smagorinsky
@@ -289,8 +299,11 @@ def run_case(
         else None
     )
 
-    start = steps // 2
-    sample_every = max(1, (steps - start) // 160)
+    # Force history covers the whole run at a fixed stride.  Each sample is
+    # a GPU->CPU sync that drains the launch queue, so the count is capped at
+    # ~500: enough to back the averaging window (which still holds ~100+
+    # samples) without paying a sync every couple of steps.
+    sample_every = max(1, steps // 500)
     x_probe = freestream_probe_x(plan.mask.solid)
     # A second probe one body length upstream (vs 1.5 for the primary) gives a
     # cheap streamwise-sensitivity check on the measured freestream.
@@ -314,15 +327,21 @@ def run_case(
 
     def _check_convergence() -> bool:
         nonlocal converged, convergence_change
-        if plan.convergence_tol is None:
+        if plan.convergence_tol is None or plan.convergence_tol <= 0:
             return False
-        w = plan.convergence_window
-        if len(drag) < 2 * w:
+        # Step-based window: the last AVERAGING_FLOW_THROUGHS flow-throughs of
+        # samples, split in halves.  A sample-count window would shrink as the
+        # history stride grows, so the window is defined in steps instead.
+        window_steps = AVERAGING_FLOW_THROUGHS * per_flow_through
+        steps_arr = np.asarray(sample_steps, dtype=np.float64)
+        mask = steps_arr > steps_arr[-1] - window_steps
+        window = np.asarray(drag, dtype=np.float64)[mask]
+        if window.size < 2 * plan.convergence_window:
             return False
-        window = np.asarray(drag[-2 * w :], dtype=np.float64)
-        prev = window[:w].mean()
-        curr = window[w:].mean()
-        change = abs(float(curr) - float(prev)) / max(abs(float(curr)), abs(float(prev)), 1e-12)
+        half = window.size // 2
+        prev = float(window[:half].mean())
+        curr = float(window[half:].mean())
+        change = abs(curr - prev) / max(abs(curr), abs(prev), 1e-12)
         convergence_change = change
         if change < float(plan.convergence_tol):
             converged = True
@@ -331,23 +350,34 @@ def run_case(
 
     def do_step(step: int) -> bool:
         nonlocal mach_tripped, snap_bytes_written, snap_files_written, converged_step
+        t0 = time.perf_counter() if _PROFILE else 0.0
         solver.step()
+        if _PROFILE:
+            _phase["solver.step"] += time.perf_counter() - t0
+            t0 = time.perf_counter()
         if dye is not None:
             dye.step(solver.u, solver.solid)
+        if _PROFILE:
+            _phase["dye.step"] += time.perf_counter() - t0
+            t0 = time.perf_counter()
         if snap_dir is not None and step in snap_set:
             snap_bytes_written += write_velocity(
                 snap_dir, step, solver.u.numpy(), plan.snapshot_dtype,
                 density=solver.density()
             )
             snap_files_written += 1
-        if step >= start and (step - start) % sample_every == 0:
-            force = solver.total_wall_force()
-            drag.append(force[0])
-            lateral.append(force[1])
-            lift.append(force[2])
-            probe_speeds.append(solver.plane_speed(x_probe))
-            probe_speeds2.append(solver.plane_speed(x_probe2))
+        if step % sample_every == 0:
+            # One GPU->CPU sync for force + both probe planes (was three).
+            sample = solver.sample(x_probe, x_probe2)
+            drag.append(sample[0])
+            lateral.append(sample[1])
+            lift.append(sample[2])
+            probe_speeds.append(sample[3])
+            probe_speeds2.append(sample[4])
             sample_steps.append(step)
+            if _PROFILE:
+                _phase["force/probe sampling"] += time.perf_counter() - t0
+                t0 = time.perf_counter()
             if _check_convergence():
                 converged_step = step
                 check()
@@ -370,6 +400,8 @@ def run_case(
         if step % 16 == 0:
             check()
             report(1 + int(94 * step / steps), f"Solving · step {step:,} / {steps:,}")
+        if _PROFILE:
+            _phase["snapshots+checks+progress"] += time.perf_counter() - t0
         return False
 
     report(1, "Warming up")
@@ -471,7 +503,7 @@ def run_case(
         else 0.0
     )
 
-    if plan.convergence_tol is not None and converged is not True:
+    if plan.convergence_tol is not None and plan.convergence_tol > 0 and converged is not True:
         converged = False
 
     warnings: list[str] = list(plan.mask.warnings)
@@ -523,6 +555,11 @@ def run_case(
                     f"Convergence: never converged within {final_step} steps "
                     f"(drag-window change {convergence_change:.3%} >= tolerance {plan.convergence_tol:.3%})."
                 )
+    if 2 * per_flow_through > final_step:
+        warnings.append(
+            f"The run covers {final_step / per_flow_through:.1f} flow-throughs; "
+            "the averaging window is the whole run, not the last 2 flow-throughs."
+        )
 
     if snap_dir is not None:
         write_solid_mask(snap_dir, plan.mask.solid)
@@ -537,6 +574,17 @@ def run_case(
         )
 
     report(100, "Done")
+    if _PROFILE:
+        total = sum(_phase.values())
+        lines = [
+            f"  {name:28s} {secs:8.1f} s  {100 * secs / max(total, 1e-9):5.1f}%"
+            for name, secs in sorted(_phase.items(), key=lambda kv: -kv[1])
+        ]
+        for name, secs in sorted(solver.step_profile.items(), key=lambda kv: -kv[1]):
+            lines.append(
+                f"  solver.{name:22s} {secs:8.1f} s  (inside solver.step)"
+            )
+        report(100, "Step profile (SSTREAM_PROFILE=1):\n" + "\n".join(lines))
     return SolveResult(
         tunnel=tunnel,
         fluid=fluid,

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 
+from sstream import reporting
 from sstream.lattice import LatticeUnits
 from sstream.pipeline import export_force_csv
 from sstream.preview import RunPreset
@@ -47,26 +49,10 @@ def _report_data() -> ReportData:
     )
 
 
-def test_write_report_figures_and_pdf(tmp_path: Path):
-    paths = write_report(_report_data(), tmp_path, save_figures=True, save_pdf=True)
+def test_write_report_pdf(tmp_path: Path):
+    paths = write_report(_report_data(), tmp_path)
     assert Path(paths["pdf"]).exists()
     assert Path(paths["pdf"]).stat().st_size > 0
-    fig_dir = tmp_path / "figures"
-    for name in (
-        "00_summary",
-        "01_setup",
-        "02_forces",
-        "03_slices",
-        "04_streamlines_top",
-        "05_streamlines_side",
-        "99_limitations",
-    ):
-        assert (fig_dir / f"{name}.png").exists(), name
-
-
-def test_write_report_pdf_only(tmp_path: Path):
-    paths = write_report(_report_data(), tmp_path, save_figures=False, save_pdf=True)
-    assert Path(paths["pdf"]).exists()
     assert not (tmp_path / "figures").exists()
 
 
@@ -83,3 +69,59 @@ def test_export_force_csv_uses_sample_steps(tmp_path: Path):
     assert lines[0] == "step,cd,cl,cl_amplitude"
     assert lines[1].startswith("5,")
     assert lines[2].startswith("10,")
+
+
+def _text_artists(fig):
+    artists = list(fig.texts)
+    for ax in fig.axes:
+        artists.extend(ax.texts)
+    return artists
+
+
+def _bbox(fig, text):
+    return text.get_window_extent(fig.canvas.get_renderer())
+
+
+def _overlap_fraction(a, b) -> float:
+    ix0 = max(a.x0, b.x0)
+    iy0 = max(a.y0, b.y0)
+    ix1 = min(a.x1, b.x1)
+    iy1 = min(a.y1, b.y1)
+    if ix1 <= ix0 or iy1 <= iy0:
+        return 0.0
+    inter = (ix1 - ix0) * (iy1 - iy0)
+    return inter / max(1e-9, min(a.width * a.height, b.width * b.height))
+
+
+def test_report_pages_text_stays_inside_and_clear():
+    """Every page: no text outside the figure, no two text artists overlap."""
+    data = replace(
+        _report_data(),
+        warnings=[
+            "The surface is not watertight; the solid mask is approximate.",
+            "Blockage is high; Cd is confinement-biased.",
+        ],
+        mesh_stats={"vertices": 100, "faces": 200, "watertight": False},
+    )
+    for page in reporting._pdf_pages(data):
+        fig = page
+        fig.canvas.draw()
+        fb = fig.bbox
+        tol = 2.0
+        texts = _text_artists(fig)
+        for t in texts:
+            bb = _bbox(fig, t)
+            assert bb.x0 >= fb.x0 - tol and bb.y0 >= fb.y0 - tol, (
+                f"text below/left of figure: {t.get_text()!r}"
+            )
+            assert bb.x1 <= fb.x1 + tol and bb.y1 <= fb.y1 + tol, (
+                f"text outside figure: {t.get_text()!r}"
+            )
+        boxes = [(t.get_text(), _bbox(fig, t)) for t in texts]
+        for i in range(len(boxes)):
+            for j in range(i + 1, len(boxes)):
+                frac = _overlap_fraction(boxes[i][1], boxes[j][1])
+                assert frac < 0.25, (
+                    f"overlapping text ({frac:.0%}): {boxes[i][0]!r} vs {boxes[j][0]!r}"
+                )
+        reporting._plt().close(fig)

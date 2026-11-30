@@ -20,7 +20,7 @@ from sstream.lbm import LbmConfig, LbmSolver, pick_device
 
 DEVICE = pick_device()
 
-
+@pytest.mark.slow
 def test_cylinder_wake_has_correct_drag_and_shedding():
     nx, ny, nz, diameter = 80, 60, 4, 8.0
     speed, reynolds = 0.05, 100.0

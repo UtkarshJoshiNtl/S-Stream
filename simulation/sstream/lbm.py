@@ -41,6 +41,9 @@ be a plain ``range(19)``.
 
 from __future__ import annotations
 
+import os
+import time
+from collections import defaultdict
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -49,6 +52,17 @@ import warp as wp
 from .lattice import CS2, DIRECTIONS, OPPOSITE, TAU_MIN, WEIGHTS
 
 _INITIALISED = False
+
+# Stability validation reads the full rho/u fields back to the host (~140 MB
+# of PCIe traffic on a large grid), so it runs every this-many steps instead
+# of every step.  64 steps is still early enough to catch a blow-up before it
+# wastes an hour of compute.
+VALIDATE_EVERY = 64
+
+# Set SSTREAM_PROFILE=1 to split solver.step() wall time into kernel launches
+# vs host readback (validate).  A "validate" share near 100% means the GPU is
+# idle waiting for the CPU — the signature of a host-side bottleneck.
+_PROFILE = os.environ.get("SSTREAM_PROFILE") == "1"
 
 vec19 = wp.types.vector(length=19, dtype=wp.float32)
 
@@ -283,12 +297,44 @@ def _force_sum_kernel(
     ox: int,
     oy: int,
     oz: int,
+    offset: int,
 ):
     x, y, z = wp.tid()
     f = force[x + ox, y + oy, z + oz]
-    wp.atomic_add(total, 0, f[0])
-    wp.atomic_add(total, 1, f[1])
-    wp.atomic_add(total, 2, f[2])
+    wp.atomic_add(total, offset + 0, f[0])
+    wp.atomic_add(total, offset + 1, f[1])
+    wp.atomic_add(total, offset + 2, f[2])
+
+
+@wp.kernel
+def _plane_speed_kernel(
+    f: wp.array4d(dtype=wp.float32),
+    dirs: wp.array1d(dtype=wp.vec3i),
+    x: int,
+    ny: int,
+    nz: int,
+    total: wp.array1d(dtype=wp.float32),
+    index: int,
+):
+    y, z = wp.tid()
+    rho = float(0.0)
+    ux = float(0.0)
+    uy = float(0.0)
+    uz = float(0.0)
+    for i in range(19):
+        fi = f[i, x, y, z]
+        c = dirs[i]
+        rho += fi
+        ux += fi * float(c[0])
+        uy += fi * float(c[1])
+        uz += fi * float(c[2])
+    speed = float(0.0)
+    if rho > 0.0:
+        ux /= rho
+        uy /= rho
+        uz /= rho
+        speed = wp.sqrt(ux * ux + uy * uy + uz * uz)
+    wp.atomic_add(total, index, speed)
 
 
 @wp.kernel
@@ -619,6 +665,12 @@ class LbmSolver:
         self.u = wp.zeros((nx, ny, nz), dtype=wp.vec3, device=self.device)
         self.force = wp.zeros((nx, ny, nz), dtype=wp.vec3, device=self.device)
         self._force_total = wp.zeros(3, dtype=wp.float32, device=self.device)
+        self._plane_total = wp.zeros(1, dtype=wp.float32, device=self.device)
+        # One buffer for the batched per-sample readback: force (3) + two
+        # probe planes (2).  A single .numpy() call syncs once per sample
+        # instead of three times.
+        self._sample_buf = wp.zeros(5, dtype=wp.float32, device=self.device)
+        self.step_profile: dict[str, float] = defaultdict(float)
 
         self.initialize()
 
@@ -657,6 +709,7 @@ class LbmSolver:
     def step(self) -> None:
         cfg = self.config
         gx, gy, gz = cfg.body_force
+        t0 = time.perf_counter() if _PROFILE else 0.0
         wp.launch(
             _step_kernel,
             dim=self.shape,
@@ -713,6 +766,24 @@ class LbmSolver:
             )
         self.f, self.f_new = self.f_new, self.f
         self.steps += 1
+        if _PROFILE:
+            self.step_profile["launch"] += time.perf_counter() - t0
+            t0 = time.perf_counter()
+        # Stability is checked every VALIDATE_EVERY steps, not every step:
+        # the check copies the whole rho/u fields back to the host, which
+        # costs ~140 MB of PCIe traffic per call and was the dominant
+        # per-step cost (the CPU, not the GPU, was the bottleneck).
+        if self.steps % VALIDATE_EVERY == 0:
+            self.validate()
+        if _PROFILE:
+            self.step_profile["validate"] += time.perf_counter() - t0
+
+    def validate(self) -> None:
+        """Raise if the current state is non-finite or has non-positive rho.
+
+        Reads the full fields back to the host, so callers should invoke it
+        sparingly (the solver does so every ``VALIDATE_EVERY`` steps).
+        """
         rho = self.rho.numpy()
         invalid = (~np.isfinite(rho)) | (rho <= 0.0)
         if invalid.any():
@@ -721,7 +792,7 @@ class LbmSolver:
             hint = (
                 " The moving floor can be unstable for floor-mounted bodies; "
                 "retry with the default free-slip floor (omit --moving-floor)."
-                if 2 in cfg._wall_codes
+                if 2 in self.config._wall_codes
                 else ""
             )
             raise RuntimeError(
@@ -767,7 +838,7 @@ class LbmSolver:
             wp.launch(
                 _force_sum_kernel,
                 dim=(dx, dy, dz),
-                inputs=[self.force, self._force_total, ox, oy, oz],
+                inputs=[self.force, self._force_total, ox, oy, oz, 0],
                 device=self.device,
             )
         return self._force_total.numpy().astype(np.float64)
@@ -777,18 +848,51 @@ class LbmSolver:
 
         Used for the Cd freestream probe: it must be the actual local flow,
         not the nominal inlet speed (nor the cached field at an overwritten
-        boundary plane).
+        boundary plane).  The reduction runs on the GPU so only one float
+        comes back; the old implementation copied the whole 19 x ny x nz
+        population slice to the host on every sample.
         """
-        x = int(np.clip(x, 0, self.shape[0] - 1))
-        f = np.asarray(self.f[:, x, :, :].numpy(), dtype=np.float64)
-        rho = f.sum(axis=0)
-        speed2 = np.zeros_like(rho)
-        for k in range(3):
-            component = np.einsum(
-                "i,iyz->yz", DIRECTIONS[:, k].astype(np.float64), f
-            ) / rho
-            speed2 += component * component
-        return float(np.sqrt(speed2).mean())
+        nx, ny, nz = self.shape
+        x = int(np.clip(x, 0, nx - 1))
+        self._plane_total.zero_()
+        wp.launch(
+            _plane_speed_kernel,
+            dim=(ny, nz),
+            inputs=[self.f, self._dirs, x, ny, nz, self._plane_total, 0],
+            device=self.device,
+        )
+        return float(self._plane_total.numpy()[0]) / float(ny * nz)
+
+    def sample(self, x1: int, x2: int) -> np.ndarray:
+        """Force and two probe-plane speeds in one GPU->CPU sync.
+
+        Returns ``[fx, fy, fz, speed(x1), speed(x2)]`` as float64.  This is
+        the hot path of the force history: three separate readbacks cost
+        three pipeline syncs per sample, which dominated wall time on small
+        grids.
+        """
+        nx, ny, nz = self.shape
+        self._sample_buf.zero_()
+        if self._force_box is not None:
+            ox, oy, oz, dx, dy, dz = self._force_box
+            wp.launch(
+                _force_sum_kernel,
+                dim=(dx, dy, dz),
+                inputs=[self.force, self._sample_buf, ox, oy, oz, 0],
+                device=self.device,
+            )
+        for index, x in ((3, x1), (4, x2)):
+            xp = int(np.clip(x, 0, nx - 1))
+            wp.launch(
+                _plane_speed_kernel,
+                dim=(ny, nz),
+                inputs=[self.f, self._dirs, xp, ny, nz, self._sample_buf, index],
+                device=self.device,
+            )
+        out = self._sample_buf.numpy().astype(np.float64)
+        out[3] /= float(ny * nz)
+        out[4] /= float(ny * nz)
+        return out
 
     def total_mass(self) -> float:
         """Sum of density over fluid cells; a conservation check."""

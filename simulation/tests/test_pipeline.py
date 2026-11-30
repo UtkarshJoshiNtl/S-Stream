@@ -148,7 +148,15 @@ def test_cd_is_normalized_by_the_measured_freestream(monkeypatch, tiny_result):
     text = summary(base, "tiny")
     assert "probe plane" in text and "nominal inlet speed" in text
 
-    monkeypatch.setattr(LbmSolver, "plane_speed", lambda self, x: 0.12)
+    real_sample = LbmSolver.sample
+
+    def fake_sample(self, x1, x2):
+        out = real_sample(self, x1, x2)
+        out[3] = 0.12
+        out[4] = 0.12
+        return out
+
+    monkeypatch.setattr(LbmSolver, "sample", fake_sample)
     scaled = run_case(plan_for(0.06))
     assert scaled.freestream_lattice == pytest.approx(0.12)
     expected = base.cd * (base.freestream_lattice / 0.12) ** 2

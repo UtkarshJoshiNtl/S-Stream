@@ -1,8 +1,7 @@
-"""CLI flags and helpers shared by ``sstream`` and ``sstream-place``.
+"""CLI flags and helpers for the ``sstream`` front end.
 
-The two commands accept the same orientation vocabulary
-(``--orient/--up/--flip/--yaw/--pitch/--fraction``), so the argument
-definitions live here once and both front ends import them.
+The orientation vocabulary (``--orient/--up/--flip/--yaw/--pitch/--fraction``)
+is defined here once so the argument definitions stay in one place.
 """
 
 from __future__ import annotations

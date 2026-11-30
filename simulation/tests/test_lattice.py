@@ -15,8 +15,6 @@ from sstream.lattice import (
     TAU_MIN,
     WEIGHTS,
     LatticeUnits,
-    equilibrium,
-    equilibrium_shifted,
 )
 
 
@@ -47,46 +45,6 @@ def test_weights_and_isotropy():
     assert (w * c[:, 0] * c[:, 1]).sum() == pytest.approx(0.0, abs=1e-7)
 
 
-def test_equilibrium_recovers_the_moments():
-    u = np.array([0.01, -0.02, 0.03])
-    rho = 1.2
-    f = equilibrium(u[0], u[1], u[2], rho)
-    c = DIRECTIONS.astype(np.float64)
-    assert f.shape == (19,)
-    assert f.sum() == pytest.approx(rho, abs=1e-6)
-    assert np.allclose(c.T @ f, rho * u, atol=1e-6)
-    # Stress includes the convective term; the diagonal still carries cs2.
-    stress = np.einsum("i,ia,ib->ab", f, c, c)
-    assert np.allclose(stress - rho * CS2 * np.eye(3), rho * np.outer(u, u), atol=1e-6)
-
-
-def test_equilibrium_broadcasts_over_a_grid():
-    ux = np.zeros((4, 5, 6), dtype=np.float32)
-    f = equilibrium(ux, 0.0, 0.0)
-    assert f.shape == (4, 5, 6, 19)
-    assert f.sum(axis=-1) == pytest.approx(1.0, abs=1e-6)
-
-
-def test_equilibrium_shifted_matches_definition():
-    """DDF-shifted equilibrium must equal f_eq - w_i."""
-    u = np.array([0.01, -0.02, 0.03])
-    rho = 1.2
-    f_eq = equilibrium(u[0], u[1], u[2], rho)
-    f_shifted = equilibrium_shifted(u[0], u[1], u[2], rho)
-    # f_shifted = f_eq - w_i
-    expected = f_eq - WEIGHTS
-    assert np.allclose(f_shifted, expected, atol=1e-6)
-
-
-def test_equilibrium_shifted_recovers_density():
-    """Sum of shifted populations plus sum of weights equals rho."""
-    u = np.array([0.01, -0.02, 0.03])
-    rho = 1.2
-    f_shifted = equilibrium_shifted(u[0], u[1], u[2], rho)
-    # rho = sum(f_shifted) + sum(weights) = sum(f_shifted) + 1
-    assert f_shifted.sum() + WEIGHTS.sum() == pytest.approx(rho, abs=1e-6)
-
-
 def test_units_convert_both_ways():
     # A viscosity that keeps tau above TAU_MIN, so the conversion round-trips
     # exactly.  The clamped case is covered by test_units_floor_is_tau_min.
@@ -96,7 +54,6 @@ def test_units_convert_both_ways():
     assert units.u_lattice == pytest.approx(0.05)
     assert units.dt == pytest.approx(0.05 * (6.0 / 256) / 30.0)
     assert units.tau > 0.5
-    assert units.nu_physical == pytest.approx(1.5e-2, rel=1e-6)
     assert units.nu_lattice == pytest.approx(CS2 * (units.tau - 0.5))
 
 

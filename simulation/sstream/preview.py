@@ -21,10 +21,6 @@ class RunPreset:
     steps: int
     description: str
 
-    @property
-    def label(self) -> str:
-        return f"{self.name} · {self.cells_streamwise} cells"
-
 
 PRESETS = (
     RunPreset("Preview", 128, 2200, "Fast placement check"),

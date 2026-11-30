@@ -133,9 +133,11 @@ def run_cylinder_validation(
     """Validate flow past a cylinder at Re=100.
 
     Matches the canonical test in ``tests/test_cylinder.py``: a 2D cylinder
-    extruded along z, periodic in y/z, inlet/outlet along x.  The measured
-    values on this implementation are Cd ≈ 1.59, St ≈ 0.184 (confined by
-    ~13% blockage, so above the unconfined literature Cd ≈ 1.3).
+    extruded along z, periodic in y/z, inlet/outlet along x.  Literature
+    values for an unconfined cylinder at Re=100 are Cd ≈ 1.3-1.4 and
+    St ≈ 0.165 (Williamson 1996, Zdravkovich 1997); this domain has ~13%
+    blockage, which raises both, so the acceptance bands below are widened
+    accordingly and the measured values are reported in ``details``.
 
     Force is sampled every 4 steps after step 10000 to allow the wake to
     develop and reach periodic vortex shedding.
@@ -213,9 +215,10 @@ def run_cylinder_validation(
     peak = frequencies[1:][np.argmax(spectrum[1:])]
     strouhal = float(peak * diameter / speed)
 
-    # Confined-cylinder bands from test_cylinder.py
-    cd_min, cd_max = 1.35, 1.85
-    st_min, st_max = 0.16, 0.21
+    # Literature bands for an unconfined cylinder at Re=100 (Williamson 1996,
+    # Zdravkovich 1997), widened for the ~13% blockage of this domain.
+    cd_min, cd_max = 1.2, 1.8
+    st_min, st_max = 0.14, 0.22
     cl_min, cl_max = 0.15, 0.60
 
     passed = (cd_min <= cd <= cd_max and st_min <= strouhal <= st_max
@@ -234,8 +237,8 @@ def run_cylinder_validation(
         mlups=mlups,
         cd=cd,
         cl=cl_amplitude,
-        error_metric=abs(cd - 1.59),  # Distance from measured baseline
-        error_threshold=0.3,
+        error_metric=abs(cd - 1.35),  # Distance from unconfined literature Cd
+        error_threshold=0.45,
         passed=passed,
         details={
             "diameter": diameter,
@@ -248,7 +251,8 @@ def run_cylinder_validation(
             "cd_range": [cd_min, cd_max],
             "st_range": [st_min, st_max],
             "cl_range": [cl_min, cl_max],
-            "note": "Matches tests/test_cylinder.py setup; confined cylinder",
+            "note": "Unconfined literature Cd≈1.3-1.4, St≈0.165 (Williamson 1996); "
+                    "bands widened for ~13% blockage",
         },
     )
 

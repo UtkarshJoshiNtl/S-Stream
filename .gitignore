@@ -12,14 +12,22 @@ dist/
 simulation/output/
 simulation/validation_results/
 simulation/results/
+simulation/result/
 simulation/reports/
+.pytest_cache/
 
 # Diagnostic run data (regenerate locally)
 simulation/scripts/diagnostics/data/
 
+# Dev-only journal, not shipped
+docs/learnings.md
+
+# Pickled ReportData for report layout iteration
+*.pkl
+
 # 3D assets: no meshes ship in the repo; generate them locally with
 # simulation/scripts/generate_models.py (tests do this automatically)
-simulation/assets/3d-files/*.stl
+simulation/assets/3d-files/
 
 # Python helper caches
 __pycache__/

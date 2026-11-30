@@ -128,8 +128,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--convergence-tol",
         type=float,
-        default=None,
-        help="stop when relative drag-window change falls below this tolerance (e.g. 0.01)",
+        default=0.02,
+        help="stop when relative drag-window change falls below this tolerance (default 0.02; pass 0 to disable)",
     )
     parser.add_argument(
         "--convergence-window",
@@ -161,12 +161,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--report",
         action="store_true",
-        help="write figures/*.png and report.pdf",
-    )
-    parser.add_argument(
-        "--figures",
-        action="store_true",
-        help="write figures/*.png only",
+        help="write report.pdf (the 5-page report)",
     )
     parser.add_argument(
         "--pdf",
@@ -321,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
             convergence_window=args.convergence_window,
             wall_modes=wall_modes,
             min_tau=min_tau,
-            dye=bool(args.report or args.figures or args.pdf or args.save_fields),
+            dye=bool(args.report or args.pdf or args.save_fields),
             snapshots_dir=args.snapshots,
             snapshot_count=args.snapshot_count,
             snapshot_dtype=args.snapshot_dtype,
@@ -354,6 +349,9 @@ def main(argv: list[str] | None = None) -> int:
             "source_surface_area": float(surface.area),
             "placed_surface_area_m2": float(build.mesh.area),
             "volume": volume,
+            # Voxel volume is always available, even for open meshes where
+            # the surface volume is undefined.
+            "voxel_volume_m3": float(result.mask.solid_count) * result.units.dx**3,
             "watertight": watertight,
             "extents": (placed_bounds[:, 1] - placed_bounds[:, 0]).tolist(),
             "bounds_min": placed_bounds[:, 0].tolist(),
@@ -370,7 +368,7 @@ def main(argv: list[str] | None = None) -> int:
             "target_cells": target,
             "cells": result.cells,
             "solid_cells": result.mask.solid_count,
-            "reynolds": float(result.reynolds),
+            "reynolds_requested": float(result.reynolds),
             "steps": result.steps,
             "elapsed_s": round(result.elapsed, 3),
             "device": result.device,
@@ -406,12 +404,6 @@ def main(argv: list[str] | None = None) -> int:
                     "effective_reynolds": float(result.effective_reynolds),
                     "reference_area_m2": float(result.reference_area),
                     "cd_area_m2": float(result.cd * result.reference_area),
-                    "drag_force_n": float(
-                        result.force[0]
-                        * result.fluid.density
-                        * result.units.dx**4
-                        / result.units.dt**2
-                    ),
                 }
             )
         if result.snapshot_dir:
@@ -434,7 +426,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.export_csv:
             csv_path = export_force_csv(result, out_dir / "force_history.csv")
             print(f"Wrote {csv_path}")
-        if args.report or args.figures or args.pdf:
+        if args.report or args.pdf:
             try:
                 from . import reporting
 
@@ -442,8 +434,7 @@ def main(argv: list[str] | None = None) -> int:
                     result,
                     out_dir,
                     model_name=Path(args.mesh).name,
-                    save_figures=args.report or args.figures,
-                    save_pdf=args.report or args.pdf,
+                    save_pdf=True,
                 )
             except Exception as exc:
                 if args.debug:
