@@ -2,8 +2,6 @@
 
 [![CI](https://github.com/UtkarshJoshiNtl/S-Stream/actions/workflows/test.yml/badge.svg)](https://github.com/UtkarshJoshiNtl/S-Stream/actions/workflows/test.yml)
 [![PyPI](https://img.shields.io/pypi/v/sstream-studio.svg)](https://pypi.org/project/sstream-studio/)
-[![physics: validated for low-Re canonical cases only](https://img.shields.io/badge/physics-validated%20low--Re%20only-orange)](https://github.com/UtkarshJoshiNtl/S-Stream#validation)
-[![not validated for high Reynolds](https://img.shields.io/badge/high--Re-not%20validated-red)](https://github.com/UtkarshJoshiNtl/S-Stream#limitations)
 [![GPU: NVIDIA Warp](https://img.shields.io/badge/GPU-NVIDIA%20Warp-76B900?logo=nvidia&logoColor=white)](https://nvidia.github.io/warp/)
 [![solver: D3Q19 LBM + Smagorinsky](https://img.shields.io/badge/solver-D3Q19%20LBM%20%2B%20Smagorinsky-blue)](https://github.com/UtkarshJoshiNtl/S-Stream)
 
@@ -11,9 +9,7 @@ S-Stream is a headless wind-tunnel solver for surface meshes. It voxelizes an
 STL/OBJ/PLY model into a Cartesian grid, runs a D3Q19 lattice-Boltzmann
 simulation with Smagorinsky LES on an NVIDIA GPU through
 [NVIDIA Warp](https://nvidia.github.io/warp/), and writes a PDF report with
-force coefficients, field slices, and streamlines. There is no GUI: you run
-one command, it prints progress, and it writes files.
-
+force coefficients, field slices, and streamlines. 
 ## Sample report
 
 Sphere, Final grid + high quality (8.9M cells, converged at step 15,540).
@@ -30,8 +26,8 @@ python -m sstream.cli simulation/assets/3d-files/sphere.stl --preset preview --r
 ```
 
 The last command voxelizes the sphere, solves for at least five tunnel
-flow-throughs, and writes `results/results.json`, `results/report.txt`,
-`results/report.pdf`, and `results/figures/*.png`.
+flow-throughs, and writes `results/results.json`, `results/report.txt`&
+`results/report.pdf`.
 
 ### Commands
 
@@ -45,9 +41,8 @@ python -m sstream.cli --validate --out validation-results
 
 ### Meshes
 
-No meshes ship with the repo. Generate the built-in test shapes with
-`scripts/generate_models.py` (writes STLs into `simulation/assets/3d-files/`,
-gitignored), or bring your own STL/OBJ/PLY. Use `--decimate N` to reduce a
+No meshes ship with the repo so generate the built-in test shapes with
+`scripts/generate_models.py` (this will write STLs into `simulation/assets/3d-files/`), or bring your own STL/OBJ/PLY. Use `--decimate N` to reduce a
 large mesh before voxelization.
 
 ### Flow and model
