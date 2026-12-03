@@ -85,6 +85,25 @@ WALL_FACES = ("x0", "x1", "y0", "y1", "z0", "z1")
 WALL_MODE_CODES = {"no_slip": 0, "free_slip": 1, "moving": 2}
 OUTLET_MODE_CODES = {"zero_gradient": 0, "fixed_density": 1}
 
+# Per-face boundary-condition kinds.  Wall kinds (0-2) reuse WALL_MODE_CODES
+# and are handled inside the step kernel during streaming.  Inlet/outlet
+# kinds (3-5) are overwritten by the BC kernel after each step, so any face
+# can independently be a wall, an inlet (prescribed velocity vector), or an
+# outlet.  This is what makes inlets and outlets independent and allows
+# multiple inlets/outlets on different faces.
+BC_WALL_NOSLIP = 0
+BC_WALL_FREESLIP = 1
+BC_WALL_MOVING = 2
+BC_INLET = 3
+BC_OUTLET_ZERO_GRADIENT = 4
+BC_OUTLET_FIXED_DENSITY = 5
+
+# Face indices, matching WALL_FACES order.  Used to index per-face arrays.
+FACE_INDEX = {"x0": 0, "x1": 1, "y0": 2, "y1": 3, "z0": 4, "z1": 5}
+# Axis (0=x,1=y,2=z) and side (0=low,1=high) for each face.
+FACE_AXIS = {"x0": 0, "x1": 0, "y0": 1, "y1": 1, "z0": 2, "z1": 2}
+FACE_SIDE = {"x0": 0, "x1": 1, "y0": 0, "y1": 1, "z0": 0, "z1": 1}
+
 # Default wind-tunnel walls: every face specular (free-slip).  This is the
 # pipeline default; the moving-floor variant below stays available as an
 # option.  The Part 2 audit (docs/audit/part2.md) showed the moving floor can
@@ -130,34 +149,55 @@ def pick_device() -> str:
     return "cuda" if wp.get_cuda_devices() else "cpu"
 
 
+@dataclass(frozen=True)
+class FaceBC:
+    """One face's boundary condition, in solver-native lattice units.
+
+    ``kind`` is one of the ``BC_*`` codes.  ``velocity`` is the prescribed
+    velocity vector for an inlet (``BC_INLET``) or a moving wall
+    (``BC_WALL_MOVING``); it is ignored for the other kinds.  For an inlet
+    the vector should point into the domain; for a moving wall it is the
+    wall's tangential velocity.
+    """
+
+    kind: int
+    velocity: tuple[float, float, float] = (0.0, 0.0, 0.0)
+
+
 @dataclass
 class LbmConfig:
-    """Everything the solver needs that is not the solid mask."""
+    """Everything the solver needs that is not the solid mask.
+
+    Boundary conditions are per-face and independent: each of the six faces
+    (``x0/x1/y0/y1/z0/z1``) can be a wall (no-slip / free-slip / moving), an
+    inlet (prescribed velocity vector), or an outlet (zero-gradient /
+    fixed-density).  Multiple inlets and outlets on different faces are
+    supported.  Provide them via ``boundaries``; the legacy
+    ``inlet_speed``/``wall_modes``/``outlet_mode``/``moving_wall_speed``
+    fields are still accepted and mapped onto the x-driven wind-tunnel
+    pattern for backward compatibility.
+    """
 
     shape: tuple[int, int, int]
     tau: float = 0.6
     smagorinsky: float = 0.0
     body_force: tuple[float, float, float] = (0.0, 0.0, 0.0)
     periodic: tuple[bool, bool, bool] = (True, False, True)
+    # Per-face boundary conditions.  Keys are a subset of WALL_FACES; omitted
+    # faces default to no-slip walls.  When None, the legacy fields below
+    # are used to build the wind-tunnel pattern.
+    boundaries: dict[str, FaceBC] | None = None
+    # --- legacy wind-tunnel fields (used only when boundaries is None) ---
     inlet_speed: float = 0.0
-    # Per-face wall treatment.  Keys are a subset of WALL_FACES; omitted faces
-    # keep the historical half-way bounce-back (no-slip) behaviour.  The x
-    # faces are only relevant when ``inlet_speed == 0``: with an inlet the
-    # inlet/outlet kernel overwrites them every step.
     wall_modes: dict[str, str] = field(default_factory=dict)
-    # "zero_gradient" copies the upstream populations to the outlet;
-    # "fixed_density" rebuilds equilibrium at rho=1 with the upstream velocity.
     outlet_mode: str = "zero_gradient"
+    moving_wall_speed: float = 0.0
     # Subtract the rest-state equilibrium population w_i * rho_ref from each
     # bounce-back force link.  Without it a body resting on a wall sees an
     # unbalanced ambient pressure of cs2*rho ~ 0.33 (a dynamic pressure of
     # ~0.0012), which swamps Cl/Cz.  The net drag of a closed body is
     # unchanged to floating-point precision.
     gauge_pressure: bool = True
-    # Tangential speed of a "moving" wall (the floor) in +x, in lattice units.
-    # Set this to the inlet speed for a vehicle tunnel; a "moving" face with
-    # speed 0 degenerates to no-slip.  Used only for faces tagged "moving".
-    moving_wall_speed: float = 0.0
     device: str | None = None
     # CUDA block dimension for the step kernel.  None uses Warp's default (256).
     # Benchmarking shows 256 is optimal for this kernel on RTX 2050.
@@ -174,8 +214,6 @@ class LbmConfig:
             raise ValueError("smagorinsky cannot be negative")
         if self.inlet_speed < 0.0:
             raise ValueError("inlet_speed cannot be negative")
-        if self.inlet_speed > 0.0 and self.periodic[0]:
-            raise ValueError("an inlet and x-periodicity describe two different tunnels")
         if self.moving_wall_speed < 0.0:
             raise ValueError("moving_wall_speed cannot be negative")
 
@@ -192,14 +230,77 @@ class LbmConfig:
             raise ValueError(
                 f"outlet_mode must be one of {sorted(OUTLET_MODE_CODES)}, got {self.outlet_mode!r}"
             )
+
+        self._face_bcs = self._normalize_boundaries()
+        # Step-kernel wall codes: walls keep their code, inlet/outlet faces
+        # are treated as no-slip during streaming (harmless; the BC kernel
+        # overwrites them after the step).
         self._wall_codes = tuple(
-            WALL_MODE_CODES[self.wall_modes.get(face, "no_slip")] for face in WALL_FACES
+            self._face_bcs[face].kind if self._face_bcs[face].kind <= BC_WALL_MOVING else BC_WALL_NOSLIP
+            for face in WALL_FACES
         )
-        self._outlet_code = OUTLET_MODE_CODES[self.outlet_mode]
+        # Faces that need the BC kernel (inlet/outlet), in WALL_FACES order.
+        self._bc_faces = [
+            face for face in WALL_FACES if self._face_bcs[face].kind >= BC_INLET
+        ]
+
+    def _normalize_boundaries(self) -> dict[str, FaceBC]:
+        """Build the per-face BC map from ``boundaries`` or legacy fields."""
+        if self.boundaries is not None:
+            unknown = set(self.boundaries) - set(WALL_FACES)
+            if unknown:
+                raise ValueError(f"unknown boundary faces {sorted(unknown)}; expected {WALL_FACES}")
+            bcs: dict[str, FaceBC] = {}
+            for face in WALL_FACES:
+                bc = self.boundaries.get(face, FaceBC(BC_WALL_NOSLIP))
+                if not isinstance(bc, FaceBC):
+                    raise TypeError(f"boundary for {face!r} must be a FaceBC, got {type(bc).__name__}")
+                if bc.kind < BC_WALL_NOSLIP or bc.kind > BC_OUTLET_FIXED_DENSITY:
+                    raise ValueError(f"invalid BC kind {bc.kind} for face {face!r}")
+                bcs[face] = bc
+            self._validate_bc_axes(bcs)
+            return bcs
+
+        # Legacy wind-tunnel pattern.
+        if self.inlet_speed > 0.0 and self.periodic[0]:
+            raise ValueError("an inlet and x-periodicity describe two different tunnels")
+        has_inlet = self.inlet_speed > 0.0 and not self.periodic[0]
+        outlet_kind = (
+            BC_OUTLET_FIXED_DENSITY if self.outlet_mode == "fixed_density" else BC_OUTLET_ZERO_GRADIENT
+        )
+        bcs = {}
+        for face in WALL_FACES:
+            if has_inlet and face == "x0":
+                bcs[face] = FaceBC(BC_INLET, (self.inlet_speed, 0.0, 0.0))
+            elif has_inlet and face == "x1":
+                bcs[face] = FaceBC(outlet_kind)
+            else:
+                mode = self.wall_modes.get(face, "no_slip")
+                if mode == "moving":
+                    bcs[face] = FaceBC(BC_WALL_MOVING, (self.moving_wall_speed, 0.0, 0.0))
+                elif mode == "free_slip":
+                    bcs[face] = FaceBC(BC_WALL_FREESLIP)
+                else:
+                    bcs[face] = FaceBC(BC_WALL_NOSLIP)
+        return bcs
+
+    def _validate_bc_axes(self, bcs: dict[str, FaceBC]) -> None:
+        """Inlets/outlets cannot live on a periodic axis."""
+        for face, bc in bcs.items():
+            if bc.kind >= BC_INLET and self.periodic[FACE_AXIS[face]]:
+                raise ValueError(
+                    f"face {face!r} has an inlet/outlet BC but its axis is periodic"
+                )
 
     @property
     def use_inlet(self) -> bool:
-        return self.inlet_speed > 0.0 and not self.periodic[0]
+        """True when any face is an inlet (legacy name; now any-direction)."""
+        return any(bc.kind == BC_INLET for bc in self._face_bcs.values())
+
+    @property
+    def face_bcs(self) -> dict[str, FaceBC]:
+        """The normalized per-face boundary conditions."""
+        return dict(self._face_bcs)
 
 
 @wp.kernel
@@ -233,7 +334,7 @@ def _init_kernel(
 
 
 @wp.kernel
-def _inlet_outlet_kernel(
+def _bc_kernel(
     f: wp.array4d(dtype=wp.float32),
     solid: wp.array3d(dtype=wp.uint8),
     dirs: wp.array1d(dtype=wp.vec3i),
@@ -241,53 +342,92 @@ def _inlet_outlet_kernel(
     nx: int,
     ny: int,
     nz: int,
-    inlet_speed: float,
-    outlet_mode: int,
+    face_axis: int,
+    face_side: int,
+    bc_kind: int,
+    iux: float,
+    iuy: float,
+    iuz: float,
     cs2: float,
 ):
-    y, z = wp.tid()
-    if solid[0, y, z] == wp.uint8(0):
-        speed2 = inlet_speed * inlet_speed
-        for i in range(19):
-            c = dirs[i]
-            cu = float(c[0]) * inlet_speed
-            f[i, 0, y, z] = weights[i] * (
+    """Overwrite one face's fluid cells with its boundary condition.
+
+    ``face_axis`` is 0/1/2 (x/y/z) and ``face_side`` is 0 (low) / 1 (high).
+    The launch is over the 2D plane perpendicular to the face normal.  An
+    inlet sets equilibrium at the prescribed velocity vector; an outlet
+    either copies the inward neighbour (zero-gradient) or rebuilds
+    equilibrium at rho=1 with the inward neighbour's velocity
+    (fixed-density).  Because each face is handled independently, any
+    combination of inlets and outlets on different faces is possible.
+    """
+    i, j = wp.tid()
+    # Face cell (cx,cy,cz) and inward/upstream neighbour (ox,oy,oz).
+    if face_axis == 0:
+        cx = 0 if face_side == 0 else nx - 1
+        ox = 1 if face_side == 0 else nx - 2
+        cy = i
+        cz = j
+        oy = cy
+        oz = cz
+    elif face_axis == 1:
+        cy = 0 if face_side == 0 else ny - 1
+        oy = 1 if face_side == 0 else ny - 2
+        cx = i
+        cz = j
+        ox = cx
+        oz = cz
+    else:
+        cz = 0 if face_side == 0 else nz - 1
+        oz = 1 if face_side == 0 else nz - 2
+        cx = i
+        cy = j
+        ox = cx
+        oy = cy
+
+    if solid[cx, cy, cz] != wp.uint8(0):
+        return
+
+    if bc_kind == BC_INLET:
+        speed2 = iux * iux + iuy * iuy + iuz * iuz
+        for q in range(19):
+            c = dirs[q]
+            cu = float(c[0]) * iux + float(c[1]) * iuy + float(c[2]) * iuz
+            f[q, cx, cy, cz] = weights[q] * (
                 1.0 + cu / cs2 + 0.5 * cu * cu / (cs2 * cs2) - 0.5 * speed2 / cs2
             )
-    if solid[nx - 1, y, z] == wp.uint8(0):
-        if outlet_mode == 1:
-            # Fixed-density equilibrium outlet: take the velocity from the
-            # upstream cell but reset the density to one.  A zero-gradient
-            # outlet copies the accumulated density as well, which lets mass
-            # pile up in a closed tunnel (see simulation/learnings.md).
-            rho = float(0.0)
-            ux = float(0.0)
-            uy = float(0.0)
-            uz = float(0.0)
-            for i in range(19):
-                fn = f[i, nx - 2, y, z]
-                c = dirs[i]
-                rho += fn
-                ux += fn * float(c[0])
-                uy += fn * float(c[1])
-                uz += fn * float(c[2])
-            if rho > 0.0:
-                ux /= rho
-                uy /= rho
-                uz /= rho
-                speed2 = ux * ux + uy * uy + uz * uz
-                for i in range(19):
-                    c = dirs[i]
-                    cu = float(c[0]) * ux + float(c[1]) * uy + float(c[2]) * uz
-                    f[i, nx - 1, y, z] = weights[i] * (
-                        1.0 + cu / cs2 + 0.5 * cu * cu / (cs2 * cs2) - 0.5 * speed2 / cs2
-                    )
-            else:
-                for i in range(19):
-                    f[i, nx - 1, y, z] = f[i, nx - 2, y, z]
+    elif bc_kind == BC_OUTLET_ZERO_GRADIENT:
+        for q in range(19):
+            f[q, cx, cy, cz] = f[q, ox, oy, oz]
+    else:  # BC_OUTLET_FIXED_DENSITY
+        # Fixed-density equilibrium outlet: take the velocity from the
+        # inward cell but reset the density to one.  A zero-gradient outlet
+        # copies the accumulated density as well, which lets mass pile up in
+        # a closed domain.
+        rho = float(0.0)
+        vx = float(0.0)
+        vy = float(0.0)
+        vz = float(0.0)
+        for q in range(19):
+            fn = f[q, ox, oy, oz]
+            c = dirs[q]
+            rho += fn
+            vx += fn * float(c[0])
+            vy += fn * float(c[1])
+            vz += fn * float(c[2])
+        if rho > 0.0:
+            vx /= rho
+            vy /= rho
+            vz /= rho
+            speed2 = vx * vx + vy * vy + vz * vz
+            for q in range(19):
+                c = dirs[q]
+                cu = float(c[0]) * vx + float(c[1]) * vy + float(c[2]) * vz
+                f[q, cx, cy, cz] = weights[q] * (
+                    1.0 + cu / cs2 + 0.5 * cu * cu / (cs2 * cs2) - 0.5 * speed2 / cs2
+                )
         else:
-            for i in range(19):
-                f[i, nx - 1, y, z] = f[i, nx - 2, y, z]
+            for q in range(19):
+                f[q, cx, cy, cz] = f[q, ox, oy, oz]
 
 
 @wp.kernel
@@ -371,7 +511,7 @@ def _step_kernel(
     wall_z0: int,
     wall_z1: int,
     gauge_pressure: int,
-    moving_wall_speed: float,
+    wall_velocities: wp.array(dtype=wp.vec3),
 ):
     x, y, z = wp.tid()
     if solid[x, y, z] != wp.uint8(0):
@@ -445,60 +585,65 @@ def _step_kernel(
                 # body force accumulated in fx/fy/fz.
                 ref = i
                 bounce = int(0)
-                moving = int(0)
+                moving_face = -1
                 if sy < 0:
                     if wall_y0 == 0:
                         bounce = 1
                     elif wall_y0 == 2:
-                        moving = 1
+                        moving_face = 2
                     else:
                         ref = spec_y[ref]
                 elif sy >= ny:
                     if wall_y1 == 0:
                         bounce = 1
                     elif wall_y1 == 2:
-                        moving = 1
+                        moving_face = 3
                     else:
                         ref = spec_y[ref]
                 if sz < 0:
                     if wall_z0 == 0:
                         bounce = 1
                     elif wall_z0 == 2:
-                        moving = 1
+                        moving_face = 4
                     else:
                         ref = spec_z[ref]
                 elif sz >= nz:
                     if wall_z1 == 0:
                         bounce = 1
                     elif wall_z1 == 2:
-                        moving = 1
+                        moving_face = 5
                     else:
                         ref = spec_z[ref]
                 if sx < 0:
                     if wall_x0 == 0:
                         bounce = 1
                     elif wall_x0 == 2:
-                        moving = 1
+                        moving_face = 0
                     else:
                         ref = spec_x[ref]
                 elif sx >= nx:
                     if wall_x1 == 0:
                         bounce = 1
                     elif wall_x1 == 2:
-                        moving = 1
+                        moving_face = 1
                     else:
                         ref = spec_x[ref]
-                if moving == 1:
+                if moving_face >= 0:
                     # Local density from the pre-collision populations; the
                     # wall correction is 2 w_i rho (c_i . u_wall) / cs2 with
-                    # u_wall = (moving_wall_speed, 0, 0).
+                    # u_wall the moving face's velocity vector.  If several
+                    # faces are moving (a corner link), the last one checked
+                    # wins; single-moving-wall cases are exact.
                     rho_local = float(0.0)
                     for j in range(19):
                         rho_local += f_in[j, x, y, z]
+                    wv = wall_velocities[moving_face]
+                    cu_wall = (
+                        float(c[0]) * wv[0] + float(c[1]) * wv[1] + float(c[2]) * wv[2]
+                    )
                     fl[i] = (
                         f_in[opposite[i], x, y, z]
-                        + 2.0 * weights[i] * rho_local
-                        * (float(c[0]) * moving_wall_speed) / cs2
+                        + 2.0 * weights[i] * rho_local * cu_wall / cs2
                     )
                 elif bounce == 1:
                     ref = opposite[i]
@@ -639,6 +784,14 @@ class LbmSolver:
         self._spec_x = self._specular_map(by_direction, 0)
         self._spec_y = self._specular_map(by_direction, 1)
         self._spec_z = self._specular_map(by_direction, 2)
+        # Per-face wall velocity vectors (lattice units), indexed by
+        # FACE_INDEX.  Only "moving" walls use them; the rest are zero.
+        wall_vel = np.zeros((6, 3), dtype=np.float32)
+        for face in WALL_FACES:
+            bc = config._face_bcs[face]
+            if bc.kind == BC_WALL_MOVING:
+                wall_vel[FACE_INDEX[face]] = bc.velocity
+        self._wall_velocities = wp.array(wall_vel, dtype=wp.vec3, device=self.device)
         self.solid = wp.array(mask, dtype=wp.uint8, device=self.device)
         self._solid_cells = int(mask.sum())
         self._fluid = mask == 0
@@ -741,29 +894,48 @@ class LbmSolver:
                 self._spec_z,
                 *cfg._wall_codes,
                 cfg.gauge_pressure,
-                cfg.moving_wall_speed,
+                self._wall_velocities,
             ],
             device=self.device,
             block_dim=cfg.block_dim,
         )
-        if cfg.use_inlet:
-            wp.launch(
-                _inlet_outlet_kernel,
-                dim=(cfg.shape[1], cfg.shape[2]),
-                inputs=[
-                    self.f_new,
-                    self.solid,
-                    self._dirs,
-                    self._weights,
-                    cfg.shape[0],
-                    cfg.shape[1],
-                    cfg.shape[2],
-                    cfg.inlet_speed,
-                    cfg._outlet_code,
-                    CS2,
-                ],
-                device=self.device,
-            )
+        # Apply inlet/outlet boundary conditions on every face that has one.
+        # Each face is independent, so any combination of inlets and outlets
+        # on different faces (with any velocity vector) is supported.
+        if cfg._bc_faces:
+            nx, ny, nz = cfg.shape
+            for face in cfg._bc_faces:
+                bc = cfg._face_bcs[face]
+                axis = FACE_AXIS[face]
+                side = FACE_SIDE[face]
+                if axis == 0:
+                    dim = (ny, nz)
+                elif axis == 1:
+                    dim = (nx, nz)
+                else:
+                    dim = (nx, ny)
+                iux, iuy, iuz = bc.velocity
+                wp.launch(
+                    _bc_kernel,
+                    dim=dim,
+                    inputs=[
+                        self.f_new,
+                        self.solid,
+                        self._dirs,
+                        self._weights,
+                        nx,
+                        ny,
+                        nz,
+                        axis,
+                        side,
+                        bc.kind,
+                        iux,
+                        iuy,
+                        iuz,
+                        CS2,
+                    ],
+                    device=self.device,
+                )
         self.f, self.f_new = self.f_new, self.f
         self.steps += 1
         if _PROFILE:
