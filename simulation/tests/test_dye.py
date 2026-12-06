@@ -6,7 +6,6 @@ inlet really does travel downstream.
 """
 
 import numpy as np
-
 from sstream.dye import DyeField
 from sstream.lbm import LbmConfig, LbmSolver, pick_device
 

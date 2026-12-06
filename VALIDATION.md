@@ -1,5 +1,18 @@
 # Low-Reynolds-number validation against literature
 
+> **Historical record — not a trust claim.**
+>
+> The numbers in this file were produced by ad-hoc scripts that did not
+> assert a tolerance, did not emit structured results, and could pass because
+> a process exited with code 0. Several reported values are known to be
+> wrong (for example the cylinder case does not run Re=100 and the reported
+> Strouhal number was never computed; the porous ratio uses the wrong
+> velocity definition).
+>
+> This file is retained only as history. Do not cite the table below. A
+> generated, assertion-backed report will replace it once the Phase 1
+> harness in `simulation/validation/` is in place.
+
 This document records custom validation runs that reproduce published
 benchmarks with the LBM solver.
 

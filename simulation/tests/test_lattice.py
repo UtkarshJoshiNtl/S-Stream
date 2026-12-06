@@ -7,7 +7,6 @@ catch it immediately.
 
 import numpy as np
 import pytest
-
 from sstream.lattice import (
     CS2,
     DIRECTIONS,

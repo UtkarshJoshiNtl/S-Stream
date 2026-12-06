@@ -104,10 +104,9 @@ FACE_INDEX = {"x0": 0, "x1": 1, "y0": 2, "y1": 3, "z0": 4, "z1": 5}
 FACE_AXIS = {"x0": 0, "x1": 0, "y0": 1, "y1": 1, "z0": 2, "z1": 2}
 FACE_SIDE = {"x0": 0, "x1": 1, "y0": 0, "y1": 1, "z0": 0, "z1": 1}
 
-# Default wind-tunnel walls: every face specular (free-slip).  This is the
-# pipeline default; the moving-floor variant below stays available as an
-# option.  The Part 2 audit (docs/audit/part2.md) showed the moving floor can
-# go unstable at floor/body corners, so free-slip is the safe default.
+# Default wind-tunnel walls: every face specular (free-slip).  The
+# moving-floor variant below stays available as an option, but it can go
+# unstable at floor/body corners, so free-slip is the safe default.
 FREE_SLIP_TUNNEL_MODES = {
     "y0": "free_slip",
     "y1": "free_slip",
@@ -541,8 +540,8 @@ def _step_kernel(
                 sz += nz
             if sz >= nz:
                 sz -= nz
-        blocked = int(0)
-        solid_hit = int(0)
+        blocked = 0
+        solid_hit = 0
         if sx < 0 or sx >= nx or sy < 0 or sy >= ny or sz < 0 or sz >= nz:
             blocked = 1
         if blocked == 0:
@@ -579,7 +578,7 @@ def _step_kernel(
                 # reflection, not a solid, so it never contributes to the
                 # body force accumulated in fx/fy/fz.
                 ref = i
-                bounce = int(0)
+                bounce = 0
                 moving_face = -1
                 if sy < 0:
                     if wall_y0 == 0:
@@ -685,7 +684,6 @@ def _step_kernel(
         pxy = float(0.0)
         pxz = float(0.0)
         pyz = float(0.0)
-        w_rho = weights[0] * rho
         for i in range(19):
             c = dirs[i]
             cu = cu_vals[i]
@@ -822,7 +820,7 @@ class LbmSolver:
 
         self.initialize()
 
-    def _specular_map(self, by_direction: dict[tuple[int, int, int], int], axis: int):
+    def _specular_map(self, by_direction: dict[tuple[int, ...], int], axis: int):
         """Population index after reflecting the given coordinate axis."""
         mapped = []
         for d in DIRECTIONS:

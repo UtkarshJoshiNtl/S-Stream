@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
 from sstream.lbm import LbmConfig, LbmSolver, pick_device
 
 DEVICE = pick_device()

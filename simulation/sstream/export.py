@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
 from .general import GeneralResult
-from .spec import Domain, Fluid
+from .provenance import build_provenance
+from .spec import Domain
 
 
 def export_result(result: GeneralResult, output_dir: Path) -> dict[str, Path]:
@@ -144,6 +144,18 @@ def export_result(result: GeneralResult, output_dir: Path) -> dict[str, Path]:
         },
         "warnings": result.warnings,
     }
+
+    # Provenance is hashed from the same reportable config, so a manifest is
+    # reproducible even when the full domain description is large.
+    metadata["provenance"] = build_provenance(
+        config={
+            "domain": metadata["domain"],
+            "fluid": metadata["fluid"],
+            "units": metadata["units"],
+            "steps": result.steps,
+        },
+        device=result.device,
+    )
 
     json_path = output_dir / "metadata.json"
     json_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")

@@ -3,12 +3,14 @@
 [![CI](https://github.com/UtkarshJoshiNtl/S-Stream/actions/workflows/test.yml/badge.svg)](https://github.com/UtkarshJoshiNtl/S-Stream/actions/workflows/test.yml)
 [![PyPI](https://img.shields.io/pypi/v/sstream-studio.svg)](https://pypi.org/project/sstream-studio/)
 [![GPU: NVIDIA Warp](https://img.shields.io/badge/GPU-NVIDIA%20Warp-76B900?logo=nvidia&logoColor=white)](https://nvidia.github.io/warp/)
-[![solver: D3Q19 LBM + Smagorinsky](https://img.shields.io/badge/solver-D3Q19%20LBM%20%2B%20Smagorinsky-blue)](https://github.com/UtkarshJoshiNtl/S-Stream)
+[![solver: D3Q19 LBM](https://img.shields.io/badge/solver-D3Q19%20LBM-blue)](https://github.com/UtkarshJoshiNtl/S-Stream)
 
-S-Stream is a headless LBM solver for fluid simulation. It runs a D3Q19
-lattice-Boltzmann simulation with Smagorinsky LES on an NVIDIA GPU through
-[NVIDIA Warp](https://nvidia.github.io/warp/), and exports all simulation
-data to standard formats for external visualization.
+S-Stream is a headless low-Reynolds-number LBM solver. It runs a D3Q19
+lattice-Boltzmann simulation on an NVIDIA GPU through
+[NVIDIA Warp](https://nvidia.github.io/warp/) and exports all simulation
+data to standard formats for external visualization. Smagorinsky LES is
+available as an experimental option and is off by default at low Reynolds
+number.
 
 ## Quick Start
 
@@ -94,19 +96,29 @@ The export module (`sstream.export`) writes all simulation data:
 from sstream.export import export_result
 
 result = run_general(plan)
-paths = export_result(result, out_dir="results/")
+paths = export_result(result, out_dir)
 ```
 
 ## Validation
 
-See `VALIDATION.md` for detailed validation against literature benchmarks.
+`VALIDATION.md` is currently a historical record and **is not a trust
+claim**: the earlier ad-hoc scripts did not assert tolerances or fail the
+run. A generated, assertion-backed validation report is being rebuilt in
+`simulation/validation/`. Do not cite the old pass/fail table until that
+report replaces it.
 
 ## Limitations
 
-- **Low Reynolds numbers only** — the solver is validated for Re < 300
+- **Low Reynolds numbers only** — the target envelope is laminar,
+  incompressible flow; the validated range is whatever the regenerated
+  `VALIDATION.md` reports, not a marketing number.
 - **Voxelized geometry** — solids are represented as boolean masks
-- **GPU required** — uses NVIDIA Warp for CUDA acceleration
-- **No mesh input** — use procedural solids or generate masks externally
+- **GPU required for solves** — uses NVIDIA Warp for CUDA acceleration; the
+  fast CPU test suite runs without a GPU
+- **No mesh input in v1** — use procedural solids or raw boolean masks; STL
+  import is a future optional adapter, not a promise of CAD accuracy
+- **No in-house visual layer** — the exported data contract is for external
+  tools such as ParaView
 
 ## Credits
 

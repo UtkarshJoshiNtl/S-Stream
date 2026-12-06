@@ -36,9 +36,8 @@ Typical use::
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Callable
 
 import numpy as np
 
@@ -47,7 +46,6 @@ from .dye import DyeField
 from .lattice import TAU_MIN, LatticeUnits
 from .lbm import LbmSolver
 from .spec import Box, Domain, Fluid, solid_mask
-
 
 # Minimum simulated time per run, in flow-throughs.  Same as wind tunnel.
 MIN_FLOW_THROUGHS = 5.0
@@ -163,7 +161,6 @@ class GeneralResult:
     @property
     def effective_reynolds(self) -> float:
         """Re based on reference length and the *simulated* lattice viscosity."""
-        box = self.domain.shape
         return (
             self.units.u_lattice
             * (self.fluid.reference_length / self.units.dx)
@@ -216,8 +213,8 @@ def _freestream_probe_x(solid: np.ndarray, upstream_body_lengths: float = 1.5) -
     if not solid.any():
         return nx // 2
     occupied = np.where(solid.any(axis=(1, 2)))[0]
-    front = int(occupied.min())
-    length = int(occupied.max() - occupied.min() + 1)
+    front = int(np.min(occupied))
+    length = int(np.max(occupied) - np.min(occupied) + 1)
     return int(np.clip(round(front - upstream_body_lengths * length), 2, nx - 3))
 
 
@@ -304,7 +301,9 @@ def run_general(
     x_probe2 = _freestream_probe_x(solid, upstream_body_lengths=1.0)
 
     # Force history
-    drag, lift, lateral = [], [], []
+    drag: list[float] = []
+    lift: list[float] = []
+    lateral: list[float] = []
     probe_speeds, probe_speeds2 = [], []
     sample_steps: list[int] = []
     clock = time.perf_counter()
@@ -383,8 +382,9 @@ def run_general(
     dye_field = dye.numpy() if dye is not None else np.zeros(shape, dtype=np.float32)
 
     # Force coefficient calculation
-    # Detect flow axis for Cd/Cl assignment
-    flow_axis = _detect_flow_axis(domain)
+    # Detect flow axis for Cd/Cl assignment.  The assignment is x-only until
+    # Phase 2 replaces the reductions with axis-generic ones.
+    _flow_axis = _detect_flow_axis(domain)
 
     # Compute reference area (frontal area of solid)
     area = fields.frontal_area(solid, box.grid_spacing)
@@ -418,15 +418,15 @@ def run_general(
     dynamic_pressure_ref = 0.5 * fluid.density * u_ref_physical**2
     scale = fluid.density * units.dx**4 / units.dt**2 / (dynamic_pressure_ref * area) if area > 0 else 1.0
 
-    drag = np.asarray(drag, dtype=np.float64)
-    lift = np.asarray(lift, dtype=np.float64)
-    lateral = np.asarray(lateral, dtype=np.float64)
+    drag_arr = np.asarray(drag, dtype=np.float64)
+    lift_arr = np.asarray(lift, dtype=np.float64)
+    lateral_arr = np.asarray(lateral, dtype=np.float64)
 
     # Assign force components to Cd/Cl based on flow axis
     # For now, use the wind tunnel convention: drag=x, lift=z, lateral=y
     # This will be refined based on flow_axis detection
-    cd_trace = drag * scale
-    cl_trace = lift * scale
+    cd_trace = drag_arr * scale
+    cl_trace = lift_arr * scale
 
     # Statistics over averaging window
     cd_window = cd_trace[avg_mask] if cd_trace.size else cd_trace
@@ -437,9 +437,9 @@ def run_general(
     # Mean force vector
     mean_force = np.array(
         [
-            float(drag[avg_mask].mean()) if drag.size else 0.0,
-            float(lateral[avg_mask].mean()) if lateral.size else 0.0,
-            float(lift[avg_mask].mean()) if lift.size else 0.0,
+            float(drag_arr[avg_mask].mean()) if drag_arr.size else 0.0,
+            float(lateral_arr[avg_mask].mean()) if lateral_arr.size else 0.0,
+            float(lift_arr[avg_mask].mean()) if lift_arr.size else 0.0,
         ]
     )
 
@@ -496,7 +496,7 @@ def run_general(
         cd=float(cd_window.mean()) if cd_window.size else 0.0,
         cl=float(cl_window.mean()) if cl_window.size else 0.0,
         cl_amplitude=(
-            float(0.5 * (cl_window.max() - cl_window.min()))
+            float(0.5 * (np.max(cl_window) - np.min(cl_window)))
             if cl_window.size
             else 0.0
         ),
@@ -515,9 +515,9 @@ def run_general(
         freestream_probe_x=x_probe,
         freestream_lattice_secondary=u_ref2,
         freestream_probe_x_secondary=x_probe2,
-        fx_trace=drag,
-        fy_trace=lateral,
-        fz_trace=lift,
+        fx_trace=drag_arr,
+        fy_trace=lateral_arr,
+        fz_trace=lift_arr,
     )
 
 

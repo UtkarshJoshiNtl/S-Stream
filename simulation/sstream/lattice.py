@@ -95,7 +95,7 @@ class LatticeUnits:
     def nu_lattice(self) -> float:
         return CS2 * (self.tau - 0.5)
 
-    def with_tau(self, tau: float) -> "LatticeUnits":
+    def with_tau(self, tau: float) -> LatticeUnits:
         """The same conversion with ``tau`` replaced and the clamp recorded.
 
         Visualisation mode pins tau into the stable band

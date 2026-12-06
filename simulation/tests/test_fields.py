@@ -7,7 +7,6 @@ lattice equation of state behind Cp.
 
 import numpy as np
 import pytest
-
 from sstream import fields
 from sstream.lattice import CS2
 

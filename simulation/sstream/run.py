@@ -19,16 +19,15 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .lbm import LbmConfig, LbmSolver, pick_device
-from .lattice import LatticeUnits, TAU_MIN
+from .lattice import TAU_MIN, LatticeUnits
+from .lbm import LbmSolver, pick_device
 from .spec import (
-    BodyForce,
+    Boundary,
     Box,
     Domain,
     Fluid,
     Inlet,
     Outlet,
-    Periodic,
     Wall,
     domain_to_lbm_config,
     solid_mask,
@@ -199,11 +198,8 @@ def channel(
     }
     for face in side_faces:
         boundaries[face] = Wall(kind="no_slip")
-    # Periodic along the two transverse directions for a fully-developed duct.
-    transverse = [f for f in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax") if f not in (inlet_face, outlet_face)]
-    # Make the two faces parallel to flow periodic where sensible: keep it
-    # simple and make all side faces no-slip walls (a duct).  Users can
-    # override by editing domain.boundaries.
+    # All side faces are no-slip walls (a duct).  Users can override by
+    # editing domain.boundaries.
     return Domain(shape=box, boundaries=boundaries)
 
 
@@ -228,7 +224,10 @@ def cavity(
         "xmax": (0.0, lid_speed, 0.0),
         "xmin": (0.0, lid_speed, 0.0),
     }
-    boundaries = {face: Wall(kind="no_slip") for face in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")}
+    boundaries: dict[str, Boundary] = {
+        face: Wall(kind="no_slip")
+        for face in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
+    }
     boundaries[lid_face] = Wall(kind="moving", velocity=tangential[lid_face])
     return Domain(shape=box, boundaries=boundaries)
 
@@ -254,7 +253,7 @@ def porous(
         inlet_face, outlet_face = "ymin", "ymax"
     else:
         inlet_face, outlet_face = "zmin", "zmax"
-    boundaries = {
+    boundaries: dict[str, Boundary] = {
         inlet_face: Inlet.into(inlet_face, speed),
         outlet_face: Outlet(mode="fixed_density"),
     }

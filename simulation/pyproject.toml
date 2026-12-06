@@ -43,3 +43,65 @@ markers = [
     "contract: data-contract/schema test",
     "mutation: mutation-testing helper",
 ]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["sstream", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+# The migration-era code has long inline tables and comments.  Line length
+# is enforced by review, not by failing CI on every existing long line.
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Warp requires ``float(0.0)`` to declare a mutable dynamic variable inside a
+# kernel; the literal form is a compile error in Warp's DSL.
+"sstream/lbm.py" = ["UP018"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["sstream"]
+check_untyped_defs = true
+ignore_missing_imports = true
+warn_unused_ignores = false
+
+[[tool.mypy.overrides]]
+# Warp kernel bodies use ``wp.vec3f``-style runtime annotations that static
+# type checkers cannot evaluate.  Keep those two modules checked for ordinary
+# mistakes, but disable the Warp-specific annotation diagnostics.
+module = ["sstream.lbm", "sstream.dye"]
+disable_error_code = ["valid-type", "misc"]
+
+[tool.importlinter]
+root_package = "sstream"
+
+[[tool.importlinter.contracts]]
+name = "Core physics does not import the application layer"
+type = "forbidden"
+source_modules = ["sstream.lattice", "sstream.lbm"]
+forbidden_modules = [
+    "sstream.spec",
+    "sstream.run",
+    "sstream.general",
+    "sstream.export",
+    "sstream.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "Spec layer does not import runners, exporters, or the CLI"
+type = "forbidden"
+source_modules = ["sstream.spec"]
+forbidden_modules = [
+    "sstream.run",
+    "sstream.general",
+    "sstream.export",
+    "sstream.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "Export layer does not import the CLI"
+type = "forbidden"
+source_modules = ["sstream.export"]
+forbidden_modules = ["sstream.cli"]

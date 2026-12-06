@@ -14,10 +14,8 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-import numpy as np
-
-from .general import GeneralPlan, run_general, GeneralCancelled
 from .export import export_result
+from .general import GeneralCancelled, GeneralPlan, run_general
 
 
 def _load_spec(spec_path: Path) -> dict:
@@ -161,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         # Print summary
-        print(f"\nResults:")
+        print("\nResults:")
         print(f"  Steps: {result.steps}")
         print(f"  Elapsed: {result.elapsed:.2f}s")
         print(f"  Cd: {result.cd:.4f}")

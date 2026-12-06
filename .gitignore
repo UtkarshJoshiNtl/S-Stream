@@ -16,8 +16,8 @@ simulation/result/
 simulation/reports/
 .pytest_cache/
 
-# Custom literature-validation scripts (run locally, not shipped)
-simulation/validation/
+# Validation scripts are tracked; they are part of the trust harness.
+# See simulation/validation/ and the generated VALIDATION.md.
 
 # Diagnostic run data (regenerate locally)
 simulation/scripts/diagnostics/data/

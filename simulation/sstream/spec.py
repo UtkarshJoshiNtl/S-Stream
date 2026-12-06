@@ -24,6 +24,7 @@ from typing import Any
 
 import numpy as np
 
+from .lattice import CS2, LatticeUnits
 from .lbm import (
     BC_INLET,
     BC_OUTLET_FIXED_DENSITY,
@@ -31,13 +32,9 @@ from .lbm import (
     BC_WALL_FREESLIP,
     BC_WALL_MOVING,
     BC_WALL_NOSLIP,
-    FACE_AXIS,
-    FACE_INDEX,
-    FACE_SIDE,
     FaceBC,
     LbmConfig,
 )
-from .lattice import CS2, LatticeUnits
 
 # Spec face names -> solver face names.  The spec uses explicit min/max names;
 # the solver's WALL_FACES uses x0/x1/...  This mapping is the only place the
@@ -140,7 +137,7 @@ class Box:
         nx, ny, nz = self.grid_shape
         return nx * ny * nz
 
-    def with_resolution(self, cells_streamwise: int) -> "Box":
+    def with_resolution(self, cells_streamwise: int) -> Box:
         from dataclasses import replace
 
         return replace(self, cells_streamwise=int(cells_streamwise))
@@ -179,7 +176,7 @@ class Inlet:
     velocity: tuple[float, float, float]
 
     @classmethod
-    def into(cls, face: str, speed: float) -> "Inlet":
+    def into(cls, face: str, speed: float) -> Inlet:
         """An inlet of magnitude ``speed`` (lattice units) entering across ``face``."""
         if face not in _FACE_INWARD:
             raise ValueError(f"unknown face {face!r}; expected one of {SPEC_FACES}")
@@ -339,10 +336,10 @@ def _boundary_to_face_bc(boundary: Boundary) -> FaceBC:
         if boundary.kind == "free_slip":
             return FaceBC(BC_WALL_FREESLIP)
         if boundary.kind == "moving":
-            return FaceBC(BC_WALL_MOVING, tuple(boundary.velocity))
+            return FaceBC(BC_WALL_MOVING, boundary.velocity)
         return FaceBC(BC_WALL_NOSLIP)
     if isinstance(boundary, Inlet):
-        return FaceBC(BC_INLET, tuple(boundary.velocity))
+        return FaceBC(BC_INLET, boundary.velocity)
     if isinstance(boundary, Outlet):
         kind = BC_OUTLET_FIXED_DENSITY if boundary.mode == "fixed_density" else BC_OUTLET_ZERO_GRADIENT
         return FaceBC(kind)
@@ -425,7 +422,6 @@ def _procedural_mask(solid: ProceduralSolid, box: Box) -> np.ndarray:
         center = p.get("center", (box.length * 0.5, 0.0, box.z_min + box.height * 0.5))
         radius = float(p.get("radius", box.height * 0.2))
         axis = p.get("axis", "z")  # cylinder axis: x, y, or z
-        r2 = (X - center[0]) ** 2 + (Y - center[1]) ** 2 + (Z - center[2]) ** 2
         if axis == "z":
             mask = (X - center[0]) ** 2 + (Y - center[1]) ** 2 <= radius**2
         elif axis == "y":
@@ -473,8 +469,7 @@ def _procedural_mask(solid: ProceduralSolid, box: Box) -> np.ndarray:
         # Thin to the requested porosity by randomly clearing solid cells.
         solid_idx = np.argwhere(mask)
         if solid_idx.size:
-            keep = rng.random(len(solid_idx)) < (1.0 - porosity) / max(1.0 - porosity, 1e-9)
-            # Simpler: randomly clear a fraction to hit porosity target.
+            # Randomly clear a fraction to hit the porosity target.
             target_solid = int((1.0 - porosity) * mask.size)
             current = int(mask.sum())
             if current > target_solid:

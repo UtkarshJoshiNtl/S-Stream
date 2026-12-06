@@ -17,10 +17,13 @@ Two layers are exposed:
   writes all simulation data to standard formats for external visualization.
 """
 
+from .export import export_domain, export_result
+from .general import GeneralPlan, GeneralResult, run_general
+from .run import RunResult, cavity, channel, porous, run
 from .spec import (
     BodyForce,
-    Box,
     Boundary,
+    Box,
     Domain,
     Driver,
     Fluid,
@@ -34,9 +37,6 @@ from .spec import (
     domain_to_lbm_config,
     solid_mask,
 )
-from .run import RunResult, cavity, channel, porous, run
-from .general import GeneralPlan, GeneralResult, run_general
-from .export import export_result, export_domain
 
 __all__ = [
     "Box",
