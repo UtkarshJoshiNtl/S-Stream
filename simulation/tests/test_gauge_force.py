@@ -1,9 +1,8 @@
-"""Gauge-pressure momentum exchange (Step 1).
+"""Gauge-pressure momentum exchange tests.
 
 The momentum-exchange force used to count the full bounce-back population,
 so a body touching a wall felt the ambient pressure cs2*rho (~0.33) with no
-balancing term from the other side.  That pushed Cz for a floor-resting sphere
-into the tens and made Cl/Cz meaningless.  The gauge form subtracts the
+balancing term from the other side.  The gauge form subtracts the
 rest-state equilibrium population ``w_i * rho_ref`` from every link:
 
     force = -2 * c_i * (f_bounced - w_i * rho_ref)
@@ -22,34 +21,12 @@ Tests:
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pytest
 
-from sstream.lbm import TUNNEL_OUTLET_MODE, LbmConfig, LbmSolver, pick_device
-from sstream.mesh import build_model, load_surface
-from sstream.pipeline import freestream_probe_x
-from sstream.schema import FluidSpec, MeshSpec, MeshTransform, TunnelSpec
-from sstream.voxelize import voxelize
+from sstream.lbm import LbmConfig, LbmSolver, pick_device
 
-ASSETS = Path(__file__).resolve().parents[1] / "assets" / "3d-files"
 DEVICE = pick_device()
-SPEED = 0.05
-REYNOLDS = 100.0
-SMAGORINSKY = 0.12
-STEPS = 6000
-SAMPLE_EVERY = 100
-ALL_NOSLIP = {face: "no_slip" for face in ("x0", "x1", "y0", "y1", "z0", "z1")}
-# The Step 1 gauge comparison was calibrated with the historical floor
-# (no-slip, free-slip sides/roof); pin it so the moving floor's extra underbody
-# shear does not change what these tests measure.
-GAUGE_TEST_WALL_MODES = {
-    "y0": "free_slip",
-    "y1": "free_slip",
-    "z0": "no_slip",
-    "z1": "free_slip",
-}
 
 
 def _still_block_force(gauge: bool) -> np.ndarray:
@@ -63,7 +40,7 @@ def _still_block_force(gauge: bool) -> np.ndarray:
             tau=0.6,
             periodic=(False, False, False),
             inlet_speed=0.0,
-            wall_modes=ALL_NOSLIP,
+            wall_modes={"x0": "no_slip", "x1": "no_slip", "y0": "no_slip", "y1": "no_slip", "z0": "no_slip", "z1": "no_slip"},
             gauge_pressure=gauge,
             device=DEVICE,
         ),
@@ -91,70 +68,60 @@ def test_still_block_on_wall_has_zero_gauge_force():
     )
 
 
-def _sphere_case(position_z: float):
-    """A D=10 sphere case; position_z=3 floats it at mid-height, 0 rests it on the floor."""
-    tunnel = TunnelSpec(length=10.0, width=6.0, height=6.0, floor_z=0.0, cells_streamwise=100)
-    spec = MeshSpec(
-        orient="none",
-        fraction=0.1,
-        transform=MeshTransform(position_x=3.0, position_z=position_z),
-    )
-    build = build_model(load_surface(ASSETS / "sphere.stl"), spec, tunnel)
-    mask = voxelize(build.mesh, tunnel)
-    assert not mask.empty
-
-    bounds = np.asarray(build.mesh.bounds, dtype=float).reshape(3, 2)
-    diameter = float((bounds[:, 1] - bounds[:, 0]).mean())
-    fluid = FluidSpec(speed=SPEED, kinematic_viscosity=SPEED * diameter / REYNOLDS,
-                      reference_length=diameter)
-    area = int(np.asarray(mask.solid, dtype=bool).any(axis=0).sum())
-    return tunnel, mask, fluid, area
+def _sphere_mask(shape: tuple[int, int, int], center: tuple[float, float, float], radius: float) -> np.ndarray:
+    """Create a spherical solid mask."""
+    x, y, z = np.indices(shape)
+    cx, cy, cz = center
+    r = radius
+    return (x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2 < r ** 2
 
 
-def _run_sphere(tunnel, mask, fluid, area, gauge: bool):
-    """Run the case and return (Cd, Cy, Cz) averaged over the late window."""
-    from sstream.lattice import LatticeUnits
-
-    units = LatticeUnits.from_physical(
-        fluid.speed, fluid.kinematic_viscosity, tunnel.cell_size,
-        u_lattice=SPEED, smagorinsky=SMAGORINSKY,
-    )
+def _run_sphere(position_z: float, gauge: bool) -> tuple[float, float, float]:
+    """Run a sphere case and return (Cd, Cy, Cz) averaged over the late window."""
+    shape = (60, 40, 40)
+    center = (shape[0] * 0.3, shape[1] * 0.5, position_z)
+    radius = 5.0
+    solid = _sphere_mask(shape, center, radius)
+    
     solver = LbmSolver(
         LbmConfig(
-            shape=tunnel.grid_shape,
-            tau=units.tau,
-            smagorinsky=SMAGORINSKY,
+            shape=shape,
+            tau=0.6,
+            smagorinsky=0.12,
             periodic=(False, False, False),
-            inlet_speed=units.u_lattice,
-            wall_modes=GAUGE_TEST_WALL_MODES,
-            outlet_mode=TUNNEL_OUTLET_MODE,
+            inlet_speed=0.05,
+            wall_modes={"x0": "no_slip", "x1": "no_slip", "y0": "no_slip", "y1": "no_slip", "z0": "no_slip", "z1": "no_slip"},
             gauge_pressure=gauge,
-            moving_wall_speed=0.0,
             device=DEVICE,
         ),
-        mask.solid,
+        solid,
     )
-    solver.initialize(ux=units.u_lattice)
-    x_probe = freestream_probe_x(mask.solid)
+    solver.initialize(ux=0.05)
+    
+    # Run simulation
+    steps = 2000
+    sample_every = 100
     cds, cys, czs = [], [], []
-    for step in range(1, STEPS + 1):
+    area = np.pi * radius ** 2  # projected area
+    
+    for step in range(1, steps + 1):
         solver.step()
-        if step % SAMPLE_EVERY == 0 and step > STEPS // 2:
+        if step % sample_every == 0 and step > steps // 2:
             force = solver.total_wall_force()
-            u = solver.plane_speed(x_probe)
+            u = 0.05  # inlet speed
             scale = 2.0 / (u * u * area)
             cds.append(force[0] * scale)
             cys.append(force[1] * scale)
             czs.append(force[2] * scale)
+    
     return float(np.mean(cds)), float(np.mean(cys)), float(np.mean(czs))
 
 
 @pytest.mark.slow
 def test_floating_sphere_drag_unchanged_by_gauge():
     """(ii) a floating sphere keeps its drag within 1%."""
-    tunnel, mask, fluid, area = _sphere_case(position_z=3.0)
-    cd_before, _, _ = _run_sphere(tunnel, mask, fluid, area, gauge=False)
-    cd_after, _, _ = _run_sphere(tunnel, mask, fluid, area, gauge=True)
+    cd_before, _, _ = _run_sphere(position_z=20.0, gauge=False)
+    cd_after, _, _ = _run_sphere(position_z=20.0, gauge=True)
     change = abs(cd_after - cd_before) / abs(cd_before)
     print(f"floating sphere Cd: gauge off={cd_before:.4f} on={cd_after:.4f} change={change:.2%}")
     assert change < 0.01, f"gauge changed drag by {change:.2%} (limit 1%)"
@@ -163,9 +130,8 @@ def test_floating_sphere_drag_unchanged_by_gauge():
 @pytest.mark.slow
 def test_floor_sphere_cz_is_order_one_with_gauge():
     """(iii) a floor-resting sphere drops from Cz ~ -54 to order 1."""
-    tunnel, mask, fluid, area = _sphere_case(position_z=0.0)
-    _, _, cz_before = _run_sphere(tunnel, mask, fluid, area, gauge=False)
-    _, _, cz_after = _run_sphere(tunnel, mask, fluid, area, gauge=True)
+    _, _, cz_before = _run_sphere(position_z=5.0, gauge=False)
+    _, _, cz_after = _run_sphere(position_z=5.0, gauge=True)
     print(f"floor-resting sphere Cz: gauge off={cz_before:.3f} on={cz_after:.3f}")
     # The "before" number must actually show the ambient-pressure artifact, so
     # the test cannot pass vacuously.

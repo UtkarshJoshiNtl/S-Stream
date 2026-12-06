@@ -5,115 +5,108 @@
 [![GPU: NVIDIA Warp](https://img.shields.io/badge/GPU-NVIDIA%20Warp-76B900?logo=nvidia&logoColor=white)](https://nvidia.github.io/warp/)
 [![solver: D3Q19 LBM + Smagorinsky](https://img.shields.io/badge/solver-D3Q19%20LBM%20%2B%20Smagorinsky-blue)](https://github.com/UtkarshJoshiNtl/S-Stream)
 
-S-Stream is a headless wind-tunnel solver for surface meshes. It voxelizes an
-STL/OBJ/PLY model into a Cartesian grid, runs a D3Q19 lattice-Boltzmann
-simulation with Smagorinsky LES on an NVIDIA GPU through
-[NVIDIA Warp](https://nvidia.github.io/warp/), and writes a PDF report with
-force coefficients, field slices, and streamlines. 
-## Sample report
+S-Stream is a headless LBM solver for fluid simulation. It runs a D3Q19
+lattice-Boltzmann simulation with Smagorinsky LES on an NVIDIA GPU through
+[NVIDIA Warp](https://nvidia.github.io/warp/), and exports all simulation
+data to standard formats for external visualization.
 
-Sphere, Final grid + high quality (8.9M cells, converged at step 15,540).
-Pages 1–4 of the report; page 5 (setup) omitted.
-
-![Sphere report pages 1-4](docs/images/sphere_report.png)
-
-## CLI
+## Quick Start
 
 ```sh
 python -m pip install -e ./simulation
-python simulation/scripts/generate_models.py   # writes the test STLs (gitignored)
-python -m sstream.cli simulation/assets/3d-files/sphere.stl --preset preview --report --out results
 ```
 
-The last command voxelizes the sphere, solves for at least five tunnel
-flow-throughs, and writes `results/results.json`, `results/report.txt`&
-`results/report.pdf`.
+Create a spec file (see `simulation/examples/` for examples):
 
-### Commands
+```python
+from sstream.spec import Box, Domain, Inlet, Outlet, Wall, Fluid, ProceduralSolid
+from sstream.general import GeneralPlan
+
+domain = Domain(
+    shape=Box(length=0.01, width=0.002, height=0.001, cells_streamwise=64),
+    boundaries={
+        "xmin": Inlet.into("xmin", 0.05),
+        "xmax": Outlet(mode="fixed_density"),
+        "ymin": Wall(kind="no_slip"),
+        "ymax": Wall(kind="no_slip"),
+        "zmin": Wall(kind="no_slip"),
+        "zmax": Wall(kind="no_slip"),
+    },
+    solid=ProceduralSolid("sphere", {"center": (0.005, 0.0, 0.0005), "radius": 0.0003}),
+)
+
+fluid = Fluid(speed=0.001, kinematic_viscosity=1e-6, reference_length=0.001, density=1000.0)
+
+plan = GeneralPlan(domain=domain, fluid=fluid, steps=5000, u_lattice=0.05, dye=True)
+```
+
+Run it:
 
 ```sh
-# Solve a mesh
-python -m sstream.cli MODEL.stl --preset preview --report --out results
-
-# Validate the solver against known cases
-python -m sstream.cli --validate --out validation-results
+python -m sstream.cli spec.py --out results/
 ```
 
-### Meshes
+This exports:
+- `velocity.npz` — velocity field [nx,ny,nz,3]
+- `density.npz` — density field [nx,ny,nz]
+- `vorticity.npz` — vorticity field [nx,ny,nz,3]
+- `dye.npz` — dye concentration [nx,ny,nz]
+- `solid.npz` — solid mask [nx,ny,nz]
+- `force_history.csv` — step,fx,fy,fz,cd,cl
+- `metadata.json` — all parameters and results
+- `summary.json` — quick summary
 
-No meshes ship with the repo so generate the built-in test shapes with
-`scripts/generate_models.py` (this will write STLs into `simulation/assets/3d-files/`), or bring your own STL/OBJ/PLY. Use `--decimate N` to reduce a
-large mesh before voxelization.
+## Spec Layer
 
-### Flow and model
+The spec layer (`sstream.spec`) provides composable domain descriptions:
 
-- `--speed MPS` — freestream speed (default 30 m/s)
-- `--viscosity M2S` — kinematic viscosity
-- `--reference-length M` — reference length for Re and Cd
-- `--orient yaw,pitch,roll` — model orientation in degrees
-- `--position-x/y/z M` — model placement in the tunnel
-- `--model-length M` — override the model's reference length
+- `Box` — rectangular domain with physical dimensions
+- `Boundary` — per-face boundary conditions (walls, inlets, outlets, periodic)
+- `Driver` — body force or inlet velocity driver
+- `Solid` — procedural solids (sphere, cylinder, arrays) or raw masks
+- `Fluid` — fluid properties (speed, viscosity, density, reference length)
 
-### Resolution and runtime
+Inlets and outlets are independent per face; flow direction is not tied to any axis.
 
-- `--preset preview|final` — bundled grid + step budgets
-- `--quality low|medium|high|ultra` — target cell count (overrides the
-  preset grid, scales the step count)
-- `--cells N` — exact target cell count
-- `--convergence-tol 0.01` — stop early when the force window is steady
-- `--snapshots DIR --snapshot-count N` — write velocity fields
-- `--report` / `--pdf` — text and PDF reports
-- `--moving-floor` — opt into the moving-floor wall (off by default; can be
-  unstable for floor-mounted bodies)
-- `--free-slip-walls` — explicit free-slip walls (the default)
+## Run Layer
+
+The run layer (`sstream.run`) provides ready-made case builders:
+
+- `run(domain, fluid, ...)` — solve any domain spec
+- `channel(...)` — plane channel flow
+- `cavity(...)` — lid-driven cavity
+- `porous(...)` — flow through porous media
+
+## General Pipeline
+
+The general pipeline (`sstream.general`) runs any `Domain` spec with:
+
+- Force history sampling (Cd, Cl traces)
+- Dye advection (passive scalar visualization)
+- Convergence detection (early stopping)
+- Freestream probing (for force coefficient calculation)
+
+## Export
+
+The export module (`sstream.export`) writes all simulation data:
+
+```python
+from sstream.export import export_result
+
+result = run_general(plan)
+paths = export_result(result, out_dir="results/")
+```
 
 ## Validation
 
-| Case | Metric | Measured | Reference | Status |
-|------|--------|----------|-----------|--------|
-| Plane Poiseuille flow | Max velocity error | 0.38% | Exact parabolic profile | Pass |
-| Cylinder wake, Re = 100 | Cd | 1.583 | Measured baseline (confined, 13% blockage) | Pass |
-| Cylinder wake, Re = 100 | Strouhal | 0.184 | Measured baseline | Pass |
-| Cylinder wake, Re = 100 | Cl amplitude | 0.324 | Measured baseline | Pass |
-| Sphere drag, Re = 100/200/300 | Cd | 1.456 / 1.071 / 0.912 | Measured regression baselines | Pass |
-| Sphere drag, Re ≈ 100, tunnel walls | Cd | 1.182 | Johnson & Patel (1999), 1.087 | Pass (+8.8%) |
-
-The "measured baseline" rows are regression tests: they pin this
-implementation's output so a code change cannot silently move it. They are
-not literature values, and the cylinder case is confined (13% blockage).
-Nothing above Re ≈ 300 is validated.
+See `VALIDATION.md` for detailed validation against literature benchmarks.
 
 ## Limitations
 
-- **The simulated Reynolds number is far below the requested one.** The
-  viscosity-derived relaxation time sits under the stability floor, so runs
-  use a tau floor and the effective Reynolds number is a few tens — not the
-  millions a car at 30 m/s would have. Reports print both numbers and label
-  every run "Low-Reynolds comparison".
-- **Cd is not calibrated.** It is meaningful for comparing shapes and
-  orientations of the same model at the same settings, not as a drag figure
-  to quote against a wind-tunnel measurement.
-- **Voxelization loses detail.** Thin panels, sharp edges, and features below
-  the cell size are stair-stepped or dropped. Non-watertight meshes are
-  repaired and the report says so.
-- **The tunnel is confined.** Blockage is measured and reported but not
-  corrected; wall interference is part of every number.
-- **No high-Re validation.** At these grids the boundary layer is far below
-  the cell size and the eddy-viscosity floor is doing real work.
-- **The moving floor is opt-in** and can go unstable at floor/body corners.
-
-## Roadmap
-
-- Extend validation toward higher Reynolds numbers and the Ahmed/DrivAer
-  bodies once the grid can resolve the boundary layer.
-- Halve population memory (float16 storage, single-buffer streaming) to
-  reach finer grids inside the VRAM budget.
-- Replace voxelization with a higher-fidelity geometry representation
-  (octree / level-set) so thin features survive.
-- A non-reflecting outlet and a runtime Mach guard that pauses instead of
-  warning.
-- Windows packaging; the solver is developed on Linux and must run on
-  Windows.
+- **Low Reynolds numbers only** — the solver is validated for Re < 300
+- **Voxelized geometry** — solids are represented as boolean masks
+- **GPU required** — uses NVIDIA Warp for CUDA acceleration
+- **No mesh input** — use procedural solids or generate masks externally
 
 ## Credits
 
@@ -123,7 +116,7 @@ Nothing above Re ≈ 300 is validated.
   around a cylinder. *Notes on Numerical Fluid Mechanics*, 52, 547–566.
 - The solver design was informed by
   [ProjectPhysX/FluidX3D](https://github.com/ProjectPhysX/FluidX3D). No
-  FluidX3D source was copied; `docs/REFERENCES.md` records the license rules
+  FluidX3D source was copied; `REFERENCES.md` records the license rules
   and the idea-by-idea accounting.
 
 ## LLM tools statement

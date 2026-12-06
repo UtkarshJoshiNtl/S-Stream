@@ -293,11 +293,6 @@ class LbmConfig:
                 )
 
     @property
-    def use_inlet(self) -> bool:
-        """True when any face is an inlet (legacy name; now any-direction)."""
-        return any(bc.kind == BC_INLET for bc in self._face_bcs.values())
-
-    @property
     def face_bcs(self) -> dict[str, FaceBC]:
         """The normalized per-face boundary conditions."""
         return dict(self._face_bcs)

@@ -1,4 +1,4 @@
-"""S-Stream: a low-Reynolds-number LBM sandbox.
+"""S-Stream: a low-Reynolds-number LBM solver.
 
 Two layers are exposed:
 
@@ -10,9 +10,11 @@ Two layers are exposed:
 * The **run layer** (:mod:`sstream.run`) — :func:`run` solves a
   :class:`Domain` on the GPU and returns fields; :func:`channel`,
   :func:`cavity`, and :func:`porous` are ready-made case builders.
-
-The legacy wind-tunnel pipeline (:mod:`sstream.pipeline`) remains available
-for the original application.
+* The **general pipeline** (:mod:`sstream.general`) — :func:`run_general`
+  solves any :class:`Domain` spec with force sampling, dye advection, and
+  convergence detection.
+* The **export module** (:mod:`sstream.export`) — :func:`export_result`
+  writes all simulation data to standard formats for external visualization.
 """
 
 from .spec import (
@@ -28,12 +30,13 @@ from .spec import (
     Periodic,
     ProceduralSolid,
     Solid,
-    VoxelizedMesh,
     Wall,
     domain_to_lbm_config,
     solid_mask,
 )
 from .run import RunResult, cavity, channel, porous, run
+from .general import GeneralPlan, GeneralResult, run_general
+from .export import export_result, export_domain
 
 __all__ = [
     "Box",
@@ -45,7 +48,6 @@ __all__ = [
     "BodyForce",
     "Driver",
     "ProceduralSolid",
-    "VoxelizedMesh",
     "MaskSolid",
     "Solid",
     "Fluid",
@@ -57,4 +59,9 @@ __all__ = [
     "channel",
     "cavity",
     "porous",
+    "GeneralPlan",
+    "GeneralResult",
+    "run_general",
+    "export_result",
+    "export_domain",
 ]

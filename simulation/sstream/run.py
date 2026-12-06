@@ -1,8 +1,7 @@
 """General low-Reynolds-number LBM run loop and case builders.
 
 This is the solver-native entry point for the composable spec layer
-(:mod:`sstream.spec`).  It is deliberately separate from the wind-tunnel
-pipeline (:mod:`sstream.pipeline`): here the domain, boundaries, solid, and
+(:mod:`sstream.spec`).  Here the domain, boundaries, solid, and
 driver are all user-specified, and the flow direction is not tied to any
 axis.
 

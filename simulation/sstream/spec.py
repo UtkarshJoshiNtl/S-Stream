@@ -246,32 +246,13 @@ class ProceduralSolid:
 
 
 @dataclass(frozen=True)
-class VoxelizedMesh:
-    """A surface mesh voxelized onto the Box grid.
-
-    ``path`` is an OBJ/STL/PLY file, or ``mesh`` a PyVista PolyData already in
-    the Box frame (metres).  ``supersample`` is the sub-cell sampling factor.
-    """
-
-    path: str | None = None
-    mesh: Any | None = None
-    supersample: int = 2
-
-    def __post_init__(self) -> None:
-        if self.path is None and self.mesh is None:
-            raise ValueError("VoxelizedMesh needs a path or a mesh")
-        if self.supersample < 1:
-            raise ValueError("supersample must be at least 1")
-
-
-@dataclass(frozen=True)
 class MaskSolid:
     """A raw boolean solid mask (escape hatch).  Shape must match the grid."""
 
     mask: np.ndarray
 
 
-Solid = ProceduralSolid | VoxelizedMesh | MaskSolid
+Solid = ProceduralSolid | MaskSolid
 
 
 # ---------------------------------------------------------------------------
@@ -297,6 +278,10 @@ class Fluid:
     @property
     def reynolds(self) -> float:
         return self.speed * self.reference_length / self.kinematic_viscosity
+
+    @property
+    def dynamic_pressure(self) -> float:
+        return 0.5 * self.density * self.speed * self.speed
 
 
 # ---------------------------------------------------------------------------
@@ -511,19 +496,6 @@ def solid_mask(solid: Solid, box: Box) -> np.ndarray:
         return mask
     if isinstance(solid, ProceduralSolid):
         return _procedural_mask(solid, box)
-    if isinstance(solid, VoxelizedMesh):
-        from .voxelize import voxelize
-
-        # voxelize expects an object with grid_shape/cell_size/grid_origin/
-        # grid_spacing; Box provides all of them.
-        if solid.mesh is not None:
-            mesh = solid.mesh
-        else:
-            import pyvista as pv
-
-            mesh = pv.read(solid.path)
-        result = voxelize(mesh, box, supersample=solid.supersample)  # type: ignore[arg-type]
-        return result.solid
     raise TypeError(f"unknown solid type {type(solid).__name__}")
 
 
@@ -537,7 +509,6 @@ __all__ = [
     "BodyForce",
     "Driver",
     "ProceduralSolid",
-    "VoxelizedMesh",
     "MaskSolid",
     "Solid",
     "Fluid",
