@@ -18,6 +18,7 @@ Two layers are exposed:
 """
 
 from .export import export_domain, export_result
+from .flowframe import FlowFrame
 from .general import GeneralPlan, GeneralResult, run_general
 from .run import RunResult, cavity, channel, porous, run
 from .spec import (
@@ -62,6 +63,7 @@ __all__ = [
     "GeneralPlan",
     "GeneralResult",
     "run_general",
+    "FlowFrame",
     "export_result",
     "export_domain",
 ]

@@ -43,9 +43,10 @@ import numpy as np
 
 from . import fields
 from .dye import DyeField
+from .flowframe import FlowFrame, parse_flow_axis
 from .lattice import TAU_MIN, LatticeUnits
 from .lbm import LbmSolver
-from .spec import Box, Domain, Fluid, solid_mask
+from .spec import Box, Domain, Fluid, Inlet, solid_mask
 
 # Minimum simulated time per run, in flow-throughs.  Same as wind tunnel.
 MIN_FLOW_THROUGHS = 5.0
@@ -86,6 +87,8 @@ class GeneralPlan:
     sample_every: int | None = None
     device: str | None = None
     initial_velocity: tuple[float, float, float] | None = None
+    # Optional override; normally the inlet/outlet (or body force) decides.
+    flow_axis: int | str | None = None
 
     def __post_init__(self) -> None:
         if self.steps < 1:
@@ -96,6 +99,7 @@ class GeneralPlan:
             raise ValueError("convergence_tol must be positive when set")
         if self.convergence_window < 5:
             raise ValueError("convergence_window must be >= 5")
+        parse_flow_axis(self.flow_axis)
 
 
 @dataclass
@@ -134,9 +138,12 @@ class GeneralResult:
     reference_area: float = 0.0
     blockage: float = 0.0
     freestream_lattice: float = 0.0
-    freestream_probe_x: int = 0
+    freestream_probe_plane: int = 0
     freestream_lattice_secondary: float = 0.0
-    freestream_probe_x_secondary: int = 0
+    freestream_probe_plane_secondary: int = 0
+    # Flow frame the reductions used (axis is 0/1/2, direction is +1/-1).
+    flow_axis: int = 0
+    flow_direction: int = 1
     # Force component traces (raw lattice units, for custom analysis)
     fx_trace: np.ndarray = field(default_factory=lambda: np.array([]))
     fy_trace: np.ndarray = field(default_factory=lambda: np.array([]))
@@ -169,53 +176,12 @@ class GeneralResult:
 
 
 def _detect_flow_axis(domain: Domain) -> tuple[int, int] | None:
-    """Detect the primary flow axis from inlet/outlet faces.
-
-    Returns (axis_index, direction) where axis_index is 0/1/2 for x/y/z and
-    direction is +1 or -1.  Returns None if no clear inlet/outlet pair exists.
-    """
-    from .spec import Inlet, Outlet
-
-    # Find inlet faces
-    inlets = [f for f, bc in domain.boundaries.items() if isinstance(bc, Inlet)]
-    outlets = [f for f, bc in domain.boundaries.items() if isinstance(bc, Outlet)]
-
-    if not inlets or not outlets:
+    """Detect the primary flow axis, or ``None`` when it is ambiguous."""
+    try:
+        frame = FlowFrame.from_domain(domain)
+    except ValueError:
         return None
-
-    # Map face names to axis and direction
-    face_map = {
-        "xmin": (0, -1), "xmax": (0, +1),
-        "ymin": (1, -1), "ymax": (1, +1),
-        "zmin": (2, -1), "zmax": (2, +1),
-    }
-
-    # Find the first inlet-outlet pair on the same axis
-    for inlet_face in inlets:
-        inlet_axis, inlet_dir = face_map[inlet_face]
-        for outlet_face in outlets:
-            outlet_axis, outlet_dir = face_map[outlet_face]
-            if inlet_axis == outlet_axis and inlet_dir != outlet_dir:
-                # Flow goes from inlet to outlet
-                return (inlet_axis, inlet_dir)
-
-    return None
-
-
-def _freestream_probe_x(solid: np.ndarray, upstream_body_lengths: float = 1.5) -> int:
-    """x index of the freestream probe plane, ahead of the body's leading edge.
-
-    Same logic as the wind tunnel pipeline: finds the first occupied x index
-    and places the probe upstream of it.
-    """
-    solid = np.asarray(solid, dtype=bool)
-    nx = solid.shape[0]
-    if not solid.any():
-        return nx // 2
-    occupied = np.where(solid.any(axis=(1, 2)))[0]
-    front = int(np.min(occupied))
-    length = int(np.max(occupied) - np.min(occupied) + 1)
-    return int(np.clip(round(front - upstream_body_lengths * length), 2, nx - 3))
+    return (frame.axis, frame.direction)
 
 
 def run_general(
@@ -240,6 +206,9 @@ def run_general(
     shape = box.grid_shape
     dx = box.cell_size
 
+    # The flow frame is the single source of truth for axis/direction.
+    frame = FlowFrame.from_domain(domain, flow_axis=plan.flow_axis)
+
     # Unit conversion
     if plan.tau is None:
         units = LatticeUnits.from_physical(
@@ -256,8 +225,8 @@ def run_general(
         units = LatticeUnits(dx=dx, dt=dt, u_lattice=plan.u_lattice, tau=plan.tau, smagorinsky=plan.smagorinsky)
         tau_eff = plan.tau
 
-    # Ensure minimum flow-through coverage
-    per_flow_through = _steps_per_flow_through(box.length, fluid.speed, units.dt)
+    # Ensure minimum flow-through coverage along the actual flow axis.
+    per_flow_through = _steps_per_flow_through(frame.streamwise_length, fluid.speed, units.dt)
     steps = max(
         1,
         int(plan.steps),
@@ -283,27 +252,47 @@ def run_general(
         solid = solid_mask(domain.solid, box)
 
     solver = LbmSolver(config, solid)
-    if plan.initial_velocity is not None:
-        solver.initialize(*plan.initial_velocity)
+    # Start from a uniform stream when an inlet prescribes one; starting from
+    # rest wastes the first flow-through and biases early force samples.
+    initial_velocity = plan.initial_velocity
+    if initial_velocity is None:
+        for bc in domain.boundaries.values():
+            if isinstance(bc, Inlet) and any(component != 0.0 for component in bc.velocity):
+                initial_velocity = (
+                    float(bc.velocity[0]),
+                    float(bc.velocity[1]),
+                    float(bc.velocity[2]),
+                )
+                break
+    if initial_velocity is not None:
+        solver.initialize(*initial_velocity)
     else:
         solver.initialize()
 
-    # Dye field
-    stripe = max(3, min(shape[1], shape[2]) // 6)
+    # Dye is emitted on the inlet plane of the flow frame, not a hardcoded x=0.
+    tangential = frame.tangential_axes
+    stripe = max(3, min(shape[tangential[0]], shape[tangential[1]]) // 6)
     dye = (
-        DyeField(shape, solver.device, stripe=stripe, decay=0.99995)
+        DyeField(
+            shape,
+            solver.device,
+            stripe=stripe,
+            decay=0.99995,
+            inlet_axis=frame.axis,
+            inlet_plane=frame.inlet_plane,
+        )
         if plan.dye
         else None
     )
 
-    # Freestream probes (for Cd calculation)
-    x_probe = _freestream_probe_x(solid)
-    x_probe2 = _freestream_probe_x(solid, upstream_body_lengths=1.0)
+    # Freestream probes (for Cd calculation), upstream of the leading edge.
+    probe_plane = frame.probe_plane(solid)
+    probe_plane2 = frame.probe_plane(solid, upstream_body_lengths=1.0)
 
-    # Force history
+    # Force history (raw components plus projections onto the flow frame).
+    forces: list[tuple[float, float, float]] = []
     drag: list[float] = []
     lift: list[float] = []
-    lateral: list[float] = []
     probe_speeds, probe_speeds2 = [], []
     sample_steps: list[int] = []
     clock = time.perf_counter()
@@ -337,10 +326,13 @@ def run_general(
         if dye is not None:
             dye.step(solver.u, solver.solid)
         if step % sample_every == 0:
-            sample = solver.sample(x_probe, x_probe2)
-            drag.append(sample[0])
-            lateral.append(sample[1])
-            lift.append(sample[2])
+            sample = solver.sample_axis(
+                frame.axis, probe_plane, probe_plane2, direction=frame.direction
+            )
+            raw = (float(sample[0]), float(sample[1]), float(sample[2]))
+            forces.append(raw)
+            drag.append(frame.drag(raw))
+            lift.append(frame.lift(raw))
             probe_speeds.append(sample[3])
             probe_speeds2.append(sample[4])
             sample_steps.append(step)
@@ -381,13 +373,8 @@ def run_general(
     curl = fields.vorticity(velocity, box.grid_spacing)
     dye_field = dye.numpy() if dye is not None else np.zeros(shape, dtype=np.float32)
 
-    # Force coefficient calculation
-    # Detect flow axis for Cd/Cl assignment.  The assignment is x-only until
-    # Phase 2 replaces the reductions with axis-generic ones.
-    _flow_axis = _detect_flow_axis(domain)
-
-    # Compute reference area (frontal area of solid)
-    area = fields.frontal_area(solid, box.grid_spacing)
+    # Reference area normal to the flow axis, and the axes the projection uses.
+    area = frame.reference_area(solid)
 
     # Freestream velocity from probes
     sample_arr = np.asarray(sample_steps, dtype=np.int64)
@@ -420,11 +407,12 @@ def run_general(
 
     drag_arr = np.asarray(drag, dtype=np.float64)
     lift_arr = np.asarray(lift, dtype=np.float64)
-    lateral_arr = np.asarray(lateral, dtype=np.float64)
+    forces_arr = (
+        np.asarray(forces, dtype=np.float64)
+        if forces
+        else np.zeros((0, 3), dtype=np.float64)
+    )
 
-    # Assign force components to Cd/Cl based on flow axis
-    # For now, use the wind tunnel convention: drag=x, lift=z, lateral=y
-    # This will be refined based on flow_axis detection
     cd_trace = drag_arr * scale
     cl_trace = lift_arr * scale
 
@@ -434,14 +422,11 @@ def run_general(
     cd_std = float(cd_window.std(ddof=1)) if cd_window.size > 1 else 0.0
     cl_std = float(cl_window.std(ddof=1)) if cl_window.size > 1 else 0.0
 
-    # Mean force vector
-    mean_force = np.array(
-        [
-            float(drag_arr[avg_mask].mean()) if drag_arr.size else 0.0,
-            float(lateral_arr[avg_mask].mean()) if lateral_arr.size else 0.0,
-            float(lift_arr[avg_mask].mean()) if lift_arr.size else 0.0,
-        ]
-    )
+    # Mean raw force vector over the averaging window.
+    if forces_arr.size and avg_mask.any():
+        mean_force = forces_arr[avg_mask].mean(axis=0)
+    else:
+        mean_force = np.zeros(3, dtype=np.float64)
 
     # Blockage calculation (solid volume / domain volume)
     solid_volume = float(solid.sum()) * dx**3
@@ -512,12 +497,14 @@ def run_general(
         reference_area=float(area),
         blockage=float(blockage),
         freestream_lattice=u_ref,
-        freestream_probe_x=x_probe,
+        freestream_probe_plane=probe_plane,
         freestream_lattice_secondary=u_ref2,
-        freestream_probe_x_secondary=x_probe2,
-        fx_trace=drag_arr,
-        fy_trace=lateral_arr,
-        fz_trace=lift_arr,
+        freestream_probe_plane_secondary=probe_plane2,
+        flow_axis=frame.axis,
+        flow_direction=frame.direction,
+        fx_trace=forces_arr[:, 0] if forces_arr.size else np.array([]),
+        fy_trace=forces_arr[:, 1] if forces_arr.size else np.array([]),
+        fz_trace=forces_arr[:, 2] if forces_arr.size else np.array([]),
     )
 
 

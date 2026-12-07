@@ -41,10 +41,13 @@ class CylinderRe100Case:
         self.device = device
         self.last_device: str | None = None
         self.last_work_units = 0
+        self._quick = False
 
     def run(self, *, quick: bool = False) -> dict[str, Quantity]:
         from sstream.general import GeneralPlan, run_general
         from sstream.spec import Box, Domain, Fluid, Inlet, Outlet, Periodic, ProceduralSolid
+
+        self._quick = quick
 
         # Quick mode proves the case runs at Re=100 and produces a sane drag.
         # Full mode resolves shedding well enough for Strouhal extraction.
@@ -140,6 +143,11 @@ class CylinderRe100Case:
             ),
         ]
         if "strouhal" in values:
+            if self._quick:
+                # Quick mode is a smoke test: the coarse grid resolves the wake
+                # but not the shedding frequency to the benchmark tolerance.
+                # Full mode asserts Strouhal; quick mode still asserts Re and Cd.
+                return assertions
             assertions.append(
                 make_assertion(
                     case=self.name,

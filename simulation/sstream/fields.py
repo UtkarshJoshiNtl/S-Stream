@@ -38,15 +38,24 @@ def vorticity(velocity: np.ndarray, spacing: tuple[float, float, float] = (1.0, 
     return out
 
 
-def frontal_area(solid: np.ndarray, spacing: tuple[float, float, float]) -> float:
-    """Area of the solid silhouette seen by the wind, in square metres.
+def frontal_area(
+    solid: np.ndarray,
+    spacing: tuple[float, float, float],
+    axis: int = 0,
+) -> float:
+    """Projected frontal area of the solid silhouette, in square metres.
 
-    Every (y, z) column that contains any solid contributes one cell face.
-    Using the silhouette instead of the wetted area is what makes ``Cd`` a
-    conventional drag coefficient rather than a surface-area number.
+    ``axis`` is the flow/normal direction (0=x, 1=y, 2=z).  Every column
+    along that axis that contains any solid contributes one cell face.
     """
-    silhouette = np.asarray(solid, dtype=bool).any(axis=0)
-    return float(silhouette.sum()) * float(spacing[1]) * float(spacing[2])
+    solid = np.asarray(solid, dtype=bool)
+    axis = int(axis)
+    if axis not in (0, 1, 2):
+        raise ValueError("axis must be 0, 1, or 2")
+    silhouette = solid.any(axis=axis)
+    axes = [i for i in range(3) if i != axis]
+    cell_area = float(spacing[axes[0]]) * float(spacing[axes[1]])
+    return float(silhouette.sum()) * cell_area
 
 
 def pressure_coefficient(

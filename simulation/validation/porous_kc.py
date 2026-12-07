@@ -46,44 +46,19 @@ from sstream.lattice import CS2
 def build_porous(nx, ny, nz, r, porosity, seed):
     """Random spheres thinned to the target porosity (fluid fraction).
 
-    Spheres span the full y/z cross-section and are wrapped periodically in
-    y/z (matching the solver's periodic y/z boundaries), so there are no
-    clear bypass channels.  In x they stay interior (>= r+2 from inlet/outlet)
-    so the inlet/outlet faces remain clean.
+    Delegates to :func:`sstream.spec.random_porous_mask`, the same builder the
+    public ``sstream.porous`` case uses: spheres wrap periodically across the
+    cross-stream axes and keep clear of the inlet/outlet planes.
     """
-    rng = np.random.default_rng(seed)
-    solid = np.zeros((nx, ny, nz), dtype=bool)
-    # Place enough spheres to exceed the target solid fraction, then thin.
-    n_obstacles = int((1.0 - porosity) * nx * ny * nz / (4.0 / 3.0 * np.pi * r**3) * 1.5)
-    margin = int(r) + 2
-    for _ in range(n_obstacles):
-        cx = rng.uniform(margin, nx - margin)
-        cy = rng.uniform(0.0, ny)
-        cz = rng.uniform(0.0, nz)
-        x0, x1 = max(0, int(cx - r)), min(nx, int(cx + r) + 1)
-        if x1 <= x0:
-            continue
-        # Wrap the sphere periodically in y/z by adding its 3x3 images.
-        for dy in (-ny, 0, ny):
-            for dz in (-nz, 0, nz):
-                cyy, czz = cy + dy, cz + dz
-                y0, y1 = max(0, int(cyy - r)), min(ny, int(cyy + r) + 1)
-                z0, z1 = max(0, int(czz - r)), min(nz, int(czz + r) + 1)
-                if y1 <= y0 or z1 <= z0:
-                    continue
-                xs = np.arange(x0, x1)[:, None, None]
-                ys = np.arange(y0, y1)[None, :, None]
-                zs = np.arange(z0, z1)[None, None, :]
-                sub = (xs - cx) ** 2 + (ys - cyy) ** 2 + (zs - czz) ** 2 <= r**2
-                solid[x0:x1, y0:y1, z0:z1] |= sub
-    # Thin to target solid fraction = 1 - porosity.
-    target_solid = int((1.0 - porosity) * solid.size)
-    current = int(solid.sum())
-    if current > target_solid:
-        flat = np.flatnonzero(solid.ravel())
-        to_clear = rng.choice(flat, size=current - target_solid, replace=False)
-        solid.ravel()[to_clear] = False
-    return solid
+    from sstream.spec import random_porous_mask
+
+    return random_porous_mask(
+        (nx, ny, nz),
+        radius=r,
+        porosity=porosity,
+        seed=seed,
+        flow_axis=0,
+    )
 
 
 def main() -> None:

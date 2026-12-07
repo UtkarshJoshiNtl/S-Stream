@@ -398,6 +398,89 @@ def _physical_to_index(box: Box, point: tuple[float, float, float]) -> tuple[flo
     )
 
 
+def random_porous_mask(
+    shape: tuple[int, int, int],
+    *,
+    radius: float,
+    porosity: float,
+    seed: int = 0,
+    flow_axis: int | str = 0,
+    margin: int | None = None,
+) -> np.ndarray:
+    """Random spheres thinned to a target porosity (fluid fraction).
+
+    Spheres wrap periodically across the two cross-stream axes and stay a
+    margin away from the inlet/outlet planes, matching the validation case in
+    ``validation/porous_kc.py``.  ``radius`` is in cells.
+    """
+    if not 0.0 < porosity < 1.0:
+        raise ValueError("porosity must be in (0, 1)")
+    if radius <= 0.0:
+        raise ValueError("radius must be positive")
+    if isinstance(flow_axis, str):
+        names = {"x": 0, "y": 1, "z": 2}
+        key = flow_axis.lower()
+        if key not in names:
+            raise ValueError(f"flow_axis must be x, y, or z, got {flow_axis!r}")
+        axis = names[key]
+    else:
+        axis = int(flow_axis)
+        if axis not in (0, 1, 2):
+            raise ValueError(f"flow_axis must be 0, 1, or 2, got {flow_axis!r}")
+
+    shape = (int(shape[0]), int(shape[1]), int(shape[2]))
+    if any(n <= 1 for n in shape):
+        raise ValueError(f"shape must be three grid sizes larger than one, got {shape!r}")
+
+    margin_cells = max(int(radius) + 2, 2) if margin is None else int(margin)
+    if shape[axis] <= 2 * margin_cells:
+        raise ValueError("grid is too short along the flow axis for the requested margin")
+
+    rng = np.random.default_rng(seed)
+    solid = np.zeros(shape, dtype=bool)
+    tangential = [i for i in range(3) if i != axis]
+    sphere_volume = 4.0 / 3.0 * np.pi * radius**3
+    n_obstacles = int((1.0 - porosity) * solid.size / sphere_volume * 1.5)
+
+    for _ in range(n_obstacles):
+        center = [0.0, 0.0, 0.0]
+        center[axis] = rng.uniform(margin_cells, shape[axis] - margin_cells)
+        for t in tangential:
+            center[t] = rng.uniform(0.0, shape[t])
+
+        # Wrap the sphere periodically across the two cross-stream axes.
+        for offset_a in (-shape[tangential[0]], 0.0, shape[tangential[0]]):
+            for offset_b in (-shape[tangential[1]], 0.0, shape[tangential[1]]):
+                wrapped = list(center)
+                wrapped[tangential[0]] += offset_a
+                wrapped[tangential[1]] += offset_b
+
+                slices: list[slice] = []
+                for i, coordinate in enumerate(wrapped):
+                    lo = max(0, int(np.floor(coordinate - radius)))
+                    hi = min(shape[i] - 1, int(np.ceil(coordinate + radius)))
+                    if hi < lo:
+                        slices = []
+                        break
+                    slices.append(slice(lo, hi + 1))
+                if not slices:
+                    continue
+
+                grids = [np.arange(s.start, s.stop) for s in slices]
+                mesh = np.meshgrid(*grids, indexing="ij")
+                distance2 = sum((mesh[i] - wrapped[i]) ** 2 for i in range(3))
+                solid[slices[0], slices[1], slices[2]] |= distance2 <= radius**2
+
+    # Thin to the target solid fraction (= 1 - porosity).
+    target_solid = int((1.0 - porosity) * solid.size)
+    current = int(solid.sum())
+    if current > target_solid:
+        flat = np.flatnonzero(solid.ravel())
+        to_clear = rng.choice(flat, size=current - target_solid, replace=False)
+        solid.ravel()[to_clear] = False
+    return solid
+
+
 def _procedural_mask(solid: ProceduralSolid, box: Box) -> np.ndarray:
     """Generate an analytic boolean mask for a procedural solid."""
     shape = box.grid_shape
@@ -451,32 +534,15 @@ def _procedural_mask(solid: ProceduralSolid, box: Box) -> np.ndarray:
             mask |= (X - c[0]) ** 2 + (Y - c[1]) ** 2 + (Z - c[2]) ** 2 <= radius**2
 
     elif solid.shape == "porous":
-        # Random porous medium: a fraction of cells solid, clustered by a
-        # smoothed random field.  ``porosity`` is the fluid fraction.
-        porosity = float(p.get("porosity", 0.7))
-        seed = int(p.get("seed", 0))
-        rng = np.random.default_rng(seed)
-        # Smooth random field via a few random spheres as obstacles.
-        n_obstacles = int(p.get("obstacles", 200))
-        radius = float(p.get("radius", size * 2.0))
-        for _ in range(n_obstacles):
-            c = (
-                rng.uniform(box.x_min, box.x_max),
-                rng.uniform(box.y_min, box.y_max),
-                rng.uniform(box.z_min, box.z_max),
-            )
-            mask |= (X - c[0]) ** 2 + (Y - c[1]) ** 2 + (Z - c[2]) ** 2 <= radius**2
-        # Thin to the requested porosity by randomly clearing solid cells.
-        solid_idx = np.argwhere(mask)
-        if solid_idx.size:
-            # Randomly clear a fraction to hit the porosity target.
-            target_solid = int((1.0 - porosity) * mask.size)
-            current = int(mask.sum())
-            if current > target_solid:
-                clear_count = current - target_solid
-                flat = np.flatnonzero(mask.ravel())
-                to_clear = rng.choice(flat, size=min(clear_count, len(flat)), replace=False)
-                mask.ravel()[to_clear] = False
+        # Random spheres that wrap across the cross-stream axes and leave the
+        # inlet/outlet planes clear.  ``porosity`` is the fluid fraction.
+        return random_porous_mask(
+            shape,
+            radius=float(p.get("radius", size * 2.0)) / size,
+            porosity=float(p.get("porosity", 0.7)),
+            seed=int(p.get("seed", 0)),
+            flow_axis=p.get("flow_axis", 0),
+        )
 
     return mask
 
@@ -510,6 +576,7 @@ __all__ = [
     "Domain",
     "domain_to_lbm_config",
     "solid_mask",
+    "random_porous_mask",
     "SPEC_FACES",
     "LatticeUnits",
     "CS2",

@@ -1,14 +1,14 @@
 # Validation report
 
 > **Generated file — do not edit by hand.**
-> Generated from `validation/results/validation.json` at 2026-12-06T10:49:01.909743+00:00.
-> Overall status: **PASS** (4/4 cases passed).
+> Generated from `validation/results/validation.json` at 2026-12-07T11:44:53.627866+00:00.
+> Overall status: **PASS** (5/5 cases passed).
 
 ## Provenance
 
 - Package: `sstream-studio 0.1.0`
-- Commit: `7632b6635ae26f1e33618f9a703e70590dc29f0c`
-- Branch: `trust-first`
+- Commit: `094b0846f19cb59bbf41b2c8b00777ae1950a838`
+- Branch: `beta`
 - Warp: `1.20.0` (CUDA toolkit `13.4`)
 - Device: `cuda`
 
@@ -16,10 +16,11 @@
 
 | Case | Category | Status | Assertions | Work units | Elapsed (s) |
 |---|---|---|---:|---:|---:|
-| couette | exact-solution | **PASS** | 2 | 20480000 | 2.03 |
-| poiseuille | exact-solution | **PASS** | 3 | 3840000 | 0.95 |
+| couette | exact-solution | **PASS** | 2 | 20480000 | 2.37 |
+| poiseuille | exact-solution | **PASS** | 3 | 3840000 | 0.81 |
 | taylor_green | exact-solution | **PASS** | 2 | 8192000 | 0.07 |
-| cavity_ghia_100 | literature-benchmark | **PASS** | 2 | 5242880000 | 29.43 |
+| cavity_ghia_100 | literature-benchmark | **PASS** | 2 | 5242880000 | 29.02 |
+| cylinder_re100 | literature-benchmark | **PASS** | 3 | 32400000000 | 160.57 |
 
 ## Assertions
 
@@ -34,6 +35,9 @@
 | taylor_green | divergence_rms | 5.096153e-07 | 0.000000 | 0.000% | 0.0% + 0.001 abs | 0 | A | PASS |
 | cavity_ghia_100 | centerline_u_error | 0.025711 | 0.000000 | 2.571% | 0.0% + 0.05 abs | 0.00703764 | B | PASS |
 | cavity_ghia_100 | centerline_v_error | 0.010736 | 0.000000 | 1.074% | 0.0% + 0.05 abs | 0.00572076 | B | PASS |
+| cylinder_re100 | cd | 1.566350 | 1.330000 | 17.771% | 20.0% | 0.05 | B | PASS |
+| cylinder_re100 | reynolds | 100.000000 | 100.000000 | 0.000% | 2.0% | 0 | A | PASS |
+| cylinder_re100 | strouhal | 0.170000 | 0.165000 | 3.030% | 10.0% | 0.01 | B | PASS |
 
 ## Reproduce
 

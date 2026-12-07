@@ -28,6 +28,7 @@ from .spec import (
     Fluid,
     Inlet,
     Outlet,
+    Periodic,
     Wall,
     domain_to_lbm_config,
     solid_mask,
@@ -173,10 +174,9 @@ def channel(
     """A straight channel with an inlet and outlet on opposite faces.
 
     ``flow_axis`` is ``x``, ``y``, or ``z``.  The two faces perpendicular to
-    the flow axis are inlet/outlet; the remaining faces are walls (or
-    periodic in x for a fully-developed channel).  ``plates`` adds no-slip
-    walls on the two faces parallel to the flow (a duct); False leaves them
-    as walls too but is kept for API symmetry.
+    the flow axis are inlet/outlet.  ``plates=True`` puts no-slip walls on the
+    two cross-stream pairs (a duct); ``plates=False`` makes them free-slip
+    (an idealised open channel with no boundary layers).
     """
     box = Box(length=length, width=width, height=height, cells_streamwise=cells_streamwise)
     axis = flow_axis.lower()
@@ -196,10 +196,9 @@ def channel(
         inlet_face: Inlet.into(inlet_face, speed),
         outlet_face: Outlet(mode="fixed_density"),
     }
+    side_kind = "no_slip" if plates else "free_slip"
     for face in side_faces:
-        boundaries[face] = Wall(kind="no_slip")
-    # All side faces are no-slip walls (a duct).  Users can override by
-    # editing domain.boundaries.
+        boundaries[face] = Wall(kind=side_kind)
     return Domain(shape=box, boundaries=boundaries)
 
 
@@ -242,25 +241,38 @@ def porous(
     speed: float = 0.05,
     seed: int = 0,
 ) -> Domain:
-    """Flow through a random porous medium (sphere obstacles)."""
+    """Flow through a random porous medium (sphere obstacles).
+
+    The cross-stream faces are periodic, so the medium is statistically
+    homogeneous across the flow and there are no wall boundary layers.  The
+    inlet/outlet planes are kept clear of obstacles.
+    """
     from .spec import ProceduralSolid
 
     box = Box(length=length, width=width, height=height, cells_streamwise=cells_streamwise)
     axis = flow_axis.lower()
     if axis == "x":
         inlet_face, outlet_face = "xmin", "xmax"
+        periodic = ("y", "z")
     elif axis == "y":
         inlet_face, outlet_face = "ymin", "ymax"
-    else:
+        periodic = ("x", "z")
+    elif axis == "z":
         inlet_face, outlet_face = "zmin", "zmax"
+        periodic = ("x", "y")
+    else:
+        raise ValueError("flow_axis must be x, y, or z")
     boundaries: dict[str, Boundary] = {
         inlet_face: Inlet.into(inlet_face, speed),
         outlet_face: Outlet(mode="fixed_density"),
     }
-    for face in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax"):
-        if face not in (inlet_face, outlet_face):
-            boundaries[face] = Wall(kind="no_slip")
-    solid = ProceduralSolid("porous", {"porosity": porosity, "seed": seed, "obstacles": 300})
+    for name in periodic:
+        boundaries[f"{name}min"] = Periodic()
+        boundaries[f"{name}max"] = Periodic()
+    solid = ProceduralSolid(
+        "porous",
+        {"porosity": porosity, "seed": seed, "flow_axis": axis},
+    )
     return Domain(shape=box, boundaries=boundaries, solid=solid)
 
 

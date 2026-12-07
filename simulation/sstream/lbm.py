@@ -441,16 +441,29 @@ def _force_sum_kernel(
 
 
 @wp.kernel
-def _plane_speed_kernel(
+def _plane_normal_speed_kernel(
     f: wp.array4d(dtype=wp.float32),
     dirs: wp.array1d(dtype=wp.vec3i),
-    x: int,
-    ny: int,
-    nz: int,
+    axis: int,
+    plane: int,
+    direction: int,
     total: wp.array1d(dtype=wp.float32),
     index: int,
 ):
-    y, z = wp.tid()
+    a, b = wp.tid()
+    if axis == 0:
+        x = plane
+        y = a
+        z = b
+    elif axis == 1:
+        x = a
+        y = plane
+        z = b
+    else:
+        x = a
+        y = b
+        z = plane
+
     rho = float(0.0)
     ux = float(0.0)
     uy = float(0.0)
@@ -462,13 +475,14 @@ def _plane_speed_kernel(
         ux += fi * float(c[0])
         uy += fi * float(c[1])
         uz += fi * float(c[2])
-    speed = float(0.0)
+    value = float(0.0)
     if rho > 0.0:
         ux /= rho
         uy /= rho
         uz /= rho
-        speed = wp.sqrt(ux * ux + uy * uy + uz * uz)
-    wp.atomic_add(total, index, speed)
+        component = ux if axis == 0 else (uy if axis == 1 else uz)
+        value = float(direction) * component
+    wp.atomic_add(total, index, value)
 
 
 @wp.kernel
@@ -1009,34 +1023,67 @@ class LbmSolver:
         return self._force_total.numpy().astype(np.float64)
 
     def plane_speed(self, x: int) -> float:
-        """Mean speed over a y-z plane, recomputed from live populations.
+        """Mean streamwise velocity over a y-z plane (x flow convention).
 
-        Used for the Cd freestream probe: it must be the actual local flow,
-        not the nominal inlet speed (nor the cached field at an overwritten
-        boundary plane).  The reduction runs on the GPU so only one float
-        comes back; the old implementation copied the whole 19 x ny x nz
-        population slice to the host on every sample.
+        Kept for the legacy x-flow path; general callers use
+        :meth:`plane_normal_speed`.  The reduction runs on the GPU so only one
+        float comes back.
         """
-        nx, ny, nz = self.shape
-        x = int(np.clip(x, 0, nx - 1))
-        self._plane_total.zero_()
-        wp.launch(
-            _plane_speed_kernel,
-            dim=(ny, nz),
-            inputs=[self.f, self._dirs, x, ny, nz, self._plane_total, 0],
-            device=self.device,
-        )
-        return float(self._plane_total.numpy()[0]) / float(ny * nz)
+        return self.plane_normal_speed(0, x, 1)
 
     def sample(self, x1: int, x2: int) -> np.ndarray:
-        """Force and two probe-plane speeds in one GPU->CPU sync.
+        """Force and two probe-plane streamwise speeds in one GPU->CPU sync.
 
-        Returns ``[fx, fy, fz, speed(x1), speed(x2)]`` as float64.  This is
-        the hot path of the force history: three separate readbacks cost
-        three pipeline syncs per sample, which dominated wall time on small
-        grids.
+        Legacy x-flow entry point; general callers use :meth:`sample_axis`.
+        Returns ``[fx, fy, fz, speed(x1), speed(x2)]`` as float64.
         """
+        return self.sample_axis(0, x1, x2)
+
+    def plane_normal_speed(self, axis: int, plane: int, direction: int = 1) -> float:
+        """Mean normal velocity over a plane, signed by the flow direction."""
+        axis = int(axis)
+        if axis not in (0, 1, 2):
+            raise ValueError("axis must be 0, 1, or 2")
+        if direction not in (-1, 1):
+            raise ValueError("direction must be +1 or -1")
         nx, ny, nz = self.shape
+        dims = (nx, ny, nz)
+        other = [i for i in range(3) if i != axis]
+        plane = int(np.clip(plane, 0, dims[axis] - 1))
+        self._plane_total.zero_()
+        wp.launch(
+            _plane_normal_speed_kernel,
+            dim=(dims[other[0]], dims[other[1]]),
+            inputs=[self.f, self._dirs, axis, plane, direction, self._plane_total, 0],
+            device=self.device,
+        )
+        return float(self._plane_total.numpy()[0]) / float(dims[other[0]] * dims[other[1]])
+
+    def plane_speed_axis(self, axis: int, plane: int, direction: int = 1) -> float:
+        """Alias for :meth:`plane_normal_speed` (axis-generic probe)."""
+        return self.plane_normal_speed(axis, plane, direction)
+
+    def sample_axis(
+        self,
+        axis: int,
+        p1: int,
+        p2: int,
+        direction: int = 1,
+    ) -> np.ndarray:
+        """Like :meth:`sample`, but probes planes normal to ``axis``.
+
+        ``direction`` makes the reported normal speed positive for flow that
+        travels along the frame's direction.
+        """
+        axis = int(axis)
+        if axis not in (0, 1, 2):
+            raise ValueError("axis must be 0, 1, or 2")
+        if direction not in (-1, 1):
+            raise ValueError("direction must be +1 or -1")
+        nx, ny, nz = self.shape
+        dims = (nx, ny, nz)
+        other = [i for i in range(3) if i != axis]
+        plane_area = float(dims[other[0]] * dims[other[1]])
         self._sample_buf.zero_()
         if self._force_box is not None:
             ox, oy, oz, dx, dy, dz = self._force_box
@@ -1046,17 +1093,25 @@ class LbmSolver:
                 inputs=[self.force, self._sample_buf, ox, oy, oz, 0],
                 device=self.device,
             )
-        for index, x in ((3, x1), (4, x2)):
-            xp = int(np.clip(x, 0, nx - 1))
+        for index, plane in ((3, p1), (4, p2)):
+            pp = int(np.clip(plane, 0, dims[axis] - 1))
             wp.launch(
-                _plane_speed_kernel,
-                dim=(ny, nz),
-                inputs=[self.f, self._dirs, xp, ny, nz, self._sample_buf, index],
+                _plane_normal_speed_kernel,
+                dim=(dims[other[0]], dims[other[1]]),
+                inputs=[
+                    self.f,
+                    self._dirs,
+                    axis,
+                    pp,
+                    direction,
+                    self._sample_buf,
+                    index,
+                ],
                 device=self.device,
             )
         out = self._sample_buf.numpy().astype(np.float64)
-        out[3] /= float(ny * nz)
-        out[4] /= float(ny * nz)
+        out[3] /= plane_area
+        out[4] /= plane_area
         return out
 
     def total_mass(self) -> float:

@@ -67,6 +67,8 @@ def _advect_kernel(
     ny: int,
     nz: int,
     decay: float,
+    inlet_axis: int,
+    inlet_plane: int,
 ):
     x, y, z = wp.tid()
     if solid[x, y, z] != wp.uint8(0):
@@ -75,8 +77,22 @@ def _advect_kernel(
     u = velocity[x, y, z]
     start = wp.vec3(float(x) - u[0], float(y) - u[1], float(z) - u[2])
     value = _trilinear(dye_in, start, nx, ny, nz) * decay
-    if x == 0:
-        value = stripe[y, z]
+    # Emit the stripe pattern on the flow frame's inlet plane; the two stripe
+    # coordinates are the plane's tangential axes.
+    if inlet_axis == 0:
+        at_inlet = x == inlet_plane
+        stripe_a = y
+        stripe_b = z
+    elif inlet_axis == 1:
+        at_inlet = y == inlet_plane
+        stripe_a = x
+        stripe_b = z
+    else:
+        at_inlet = z == inlet_plane
+        stripe_a = x
+        stripe_b = y
+    if at_inlet:
+        value = stripe[stripe_a, stripe_b]
     dye_out[x, y, z] = value
 
 
@@ -89,14 +105,25 @@ class DyeField:
         device: str,
         stripe: int = 8,
         decay: float = 0.9995,
+        inlet_axis: int = 0,
+        inlet_plane: int = 0,
     ) -> None:
         if stripe < 1:
             raise ValueError("stripe must be at least one cell")
-        ny, nz = shape[1], shape[2]
-        yy, zz = np.indices((ny, nz))
-        pattern = (((yy // stripe) + (zz // stripe)) % 2 == 0).astype(np.float32)
+        if inlet_axis not in (0, 1, 2):
+            raise ValueError("inlet_axis must be 0, 1, or 2")
+        if not 0 <= int(inlet_plane) < int(shape[inlet_axis]):
+            raise ValueError(
+                f"inlet_plane {inlet_plane} is outside axis {inlet_axis} (size {shape[inlet_axis]})"
+            )
+        tangential = [i for i in range(3) if i != inlet_axis]
+        pa, pb = shape[tangential[0]], shape[tangential[1]]
+        aa, bb = np.indices((pa, pb))
+        pattern = (((aa // stripe) + (bb // stripe)) % 2 == 0).astype(np.float32)
         self.device = device
         self.pattern = pattern
+        self.inlet_axis = int(inlet_axis)
+        self.inlet_plane = int(inlet_plane)
         self._stripe = wp.array(pattern, dtype=wp.float32, device=device)
         self.a = wp.zeros(shape, dtype=wp.float32, device=device)
         self.b = wp.zeros(shape, dtype=wp.float32, device=device)
@@ -109,7 +136,19 @@ class DyeField:
         wp.launch(
             _advect_kernel,
             dim=(nx, ny, nz),
-            inputs=[self.a, self.b, velocity, solid, self._stripe, nx, ny, nz, self.decay],
+            inputs=[
+                self.a,
+                self.b,
+                velocity,
+                solid,
+                self._stripe,
+                nx,
+                ny,
+                nz,
+                self.decay,
+                self.inlet_axis,
+                self.inlet_plane,
+            ],
             device=self.device,
         )
         self.a, self.b = self.b, self.a

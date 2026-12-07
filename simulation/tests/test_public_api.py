@@ -18,6 +18,7 @@ SUPPORTED_MODULES = (
     "sstream.lbm",
     "sstream.run",
     "sstream.general",
+    "sstream.flowframe",
     "sstream.export",
     "sstream.cli",
 )
@@ -61,6 +62,7 @@ PUBLIC_NAMES = (
     "GeneralPlan",
     "GeneralResult",
     "run_general",
+    "FlowFrame",
     "export_result",
     "export_domain",
 )
