@@ -155,14 +155,15 @@ def main() -> None:
     fluid = ~solid
     rho_in = float(rho[x_in][fluid[x_in]].mean())
     rho_out = float(rho[x_out][fluid[x_out]].mean())
-    # Mean x-velocity over all fluid cells in the interior slab.
+    # Darcy's law uses the superficial velocity: volumetric flux divided by the
+    # whole cross-section area (including solids), not the pore-averaged speed.
     slab = np.zeros((nx, ny, nz), dtype=bool)
-    slab[x_in:x_out + 1] = True
-    interior_fluid = fluid & slab
-    u_mean = float(vel[:, :, :, 0][interior_fluid].mean())
+    slab[x_in : x_out + 1] = True
+    u_superficial = float(vel[:, :, :, 0][slab].mean())
+    u_pore = float(vel[:, :, :, 0][fluid & slab].mean())
 
     dp = CS2 * (rho_in - rho_out)  # pressure drop (units of velocity^2)
-    k_sim = u_mean * nu * L / dp if dp > 0 else 0.0
+    k_sim = u_superficial * nu * L / dp if dp > 0 else 0.0
 
     # Kozeny-Carman in lattice units (cells^2).
     k_kc = d_p**2 * actual_porosity**3 / (180.0 * (1.0 - actual_porosity) ** 2)
@@ -175,7 +176,8 @@ def main() -> None:
     print(f"{'rho_in':>24} {rho_in:14.6f}")
     print(f"{'rho_out':>24} {rho_out:14.6f}")
     print(f"{'pressure drop dp':>24} {dp:14.6e}")
-    print(f"{'U_mean (fluid)':>24} {u_mean:14.6f}")
+    print(f"{'U_superficial (Darcy)':>24} {u_superficial:14.6f}")
+    print(f"{'U_pore (fluid mean)':>24} {u_pore:14.6f}")
     print(f"{'L (cells)':>24} {L:14d}")
     print(f"{'k (simulation)':>24} {k_sim:14.6f}")
     print(f"{'k (Kozeny-Carman)':>24} {k_kc:14.6f}")
@@ -184,6 +186,7 @@ def main() -> None:
     print("=" * 70)
     print("Note: Kozeny-Carman is for packed beds of uniform spheres; the")
     print("random thinned-sphere medium is only order-of-magnitude comparable.")
+    print("k uses the superficial (Darcy) velocity U_superficial = Q/A_total.")
 
 
 if __name__ == "__main__":

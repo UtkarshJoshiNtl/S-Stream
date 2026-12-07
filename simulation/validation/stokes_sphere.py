@@ -5,8 +5,10 @@ Uniform flow past a sphere in the Stokes regime (Re << 1), where
     Cd = 24 / Re          (Stokes 1851)
 
 Setup: sphere (procedural solid) in a channel, inlet velocity U on x0,
-fixed-density outlet on x1, periodic y/z (no cross-flow walls -> no
-blockage).  Drag is the x-component of the total force on the solid cells.
+fixed-density outlet on x1, periodic y/z.  The periodic cross-section means
+the sphere interacts with its periodic images (finite-domain confinement), so
+``Cd = 24/Re`` is only an unconfined reference, not an exact matched-domain
+prediction.  Drag is the x-component of the total force on the solid cells.
 
 Run from simulation/:
     python3 validation/stokes_sphere.py [--d 16] [--nx 128] [--ny 96] [--nz 96]
@@ -69,7 +71,7 @@ def main() -> None:
     print(f"tau           : {tau:.5f}")
     print(f"steps         : {args.steps}")
     print(f"device        : {device}")
-    print(f"periodic      : y,z (no cross-flow walls -> no blockage)")
+    print(f"periodic      : y,z (periodic-image confinement, not an unconfined domain)")
 
     cfg = LbmConfig(
         shape=(nx, ny, nz),

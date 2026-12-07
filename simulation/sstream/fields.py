@@ -60,3 +60,67 @@ def pressure_coefficient(
     return (CS2 * (np.asarray(density, dtype=np.float32) - reference_density)) / (
         0.5 * u_lattice * u_lattice
     )
+
+
+def strouhal_number(
+    signal: np.ndarray,
+    *,
+    sample_steps: np.ndarray | list[int],
+    reference_length_lattice: float,
+    u_lattice: float,
+    min_cycles: float = 2.0,
+) -> float | None:
+    """Dominant Strouhal number from a sampled force/lift signal.
+
+    ``St = f * D / U`` where ``f`` is the dominant oscillation frequency in
+    cycles per lattice time step, ``D`` is the reference length in lattice
+    cells, and ``U`` is the lattice freestream speed.
+
+    The signal should be the *lift* coefficient/force trace for a symmetric
+    bluff body.  Drag oscillates at twice the shedding frequency and gives a
+    misleading Strouhal number.
+
+    Returns ``None`` when there is no usable oscillation (too few samples, no
+    variation, or the peak is below the minimum-cycle threshold).
+    """
+    values = np.asarray(signal, dtype=np.float64)
+    steps = np.asarray(sample_steps, dtype=np.float64)
+    if values.size < 16 or steps.size != values.size:
+        return None
+    if u_lattice <= 0.0 or reference_length_lattice <= 0.0:
+        return None
+
+    # Uniform sampling is required for a simple FFT frequency axis.
+    deltas = np.diff(steps)
+    step_dt = float(np.median(deltas))
+    if step_dt <= 0.0 or not np.allclose(deltas, step_dt, rtol=1e-3, atol=1e-6):
+        return None
+
+    # Use the tail so startup transients do not dominate the spectrum.
+    tail = max(16, int(round(values.size * 0.6)))
+    values = values[-tail:]
+    values = values - float(np.mean(values))
+    amplitude = float(np.sqrt(np.mean(values**2)))
+    if amplitude <= 1e-12:
+        return None
+
+    window = np.hanning(values.size)
+    spectrum = np.fft.rfft(values * window)
+    freqs = np.fft.rfftfreq(values.size, d=step_dt)  # cycles per lattice step
+    if freqs.size < 2:
+        return None
+
+    power = np.abs(spectrum) ** 2
+    min_freq = min_cycles / (values.size * step_dt)
+    valid = freqs >= min_freq
+    if not np.any(valid):
+        return None
+
+    peak_index = int(np.argmax(power[valid]))
+    peak_freq = float(freqs[valid][peak_index])
+    peak_power = float(power[valid][peak_index])
+    total_power = float(np.sum(power[valid]))
+    if total_power <= 0.0 or peak_power / total_power < 0.1:
+        return None
+
+    return float(peak_freq * reference_length_lattice / u_lattice)

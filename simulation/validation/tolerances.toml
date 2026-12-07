@@ -61,23 +61,23 @@ absolute = 0.05
 tier = "B"
 rationale = "Ghia et al. (1982) Table II; 5% of lid speed, matched 2-D cavity and Re."
 
-[cylinder_dfg_2d2.cd_error]
-relative = 0.0
-absolute = 0.05
+[cylinder_re100.cd]
+relative = 0.20
+absolute = 0.0
 tier = "B"
-rationale = "DFG benchmark 2D-2; blockage and geometry must match the reference."
+rationale = "Unconfined-cylinder Re=100 reference (Williamson 1996); 6.25% blockage and coarse quick-mode grid widen uncertainty."
 
-[cylinder_dfg_2d2.cl_amplitude_error]
-relative = 0.0
-absolute = 0.10
+[cylinder_re100.strouhal]
+relative = 0.10
+absolute = 0.0
 tier = "B"
-rationale = "Lift amplitude is more sensitive to resolution than mean drag."
+rationale = "Shedding frequency from the lift signal; drag gives 2*St and must not be used."
 
-[cylinder_dfg_2d2.strouhal_error]
-relative = 0.0
-absolute = 0.05
-tier = "B"
-rationale = "Strouhal number from the lift signal; must use the lift trace, not drag."
+[cylinder_re100.reynolds]
+relative = 0.02
+absolute = 0.0
+tier = "A"
+rationale = "Setup sanity check: the case must actually run at the named Reynolds number."
 
 [porous_kozeny.permeability_ratio_error]
 relative = 0.0

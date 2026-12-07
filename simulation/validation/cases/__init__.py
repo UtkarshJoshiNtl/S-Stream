@@ -12,6 +12,7 @@ from validation.harness import ValidationCase
 
 from .cavity_ghia import CavityGhiaCase
 from .couette import CouetteCase
+from .cylinder_re100 import CylinderRe100Case
 from .poiseuille import PoiseuilleCase
 from .taylor_green import TaylorGreenCase
 
@@ -22,6 +23,7 @@ CASES: dict[str, CaseFactory] = {
     PoiseuilleCase.name: PoiseuilleCase,
     TaylorGreenCase.name: TaylorGreenCase,
     CavityGhiaCase.name: CavityGhiaCase,
+    CylinderRe100Case.name: CylinderRe100Case,
 }
 
 __all__ = ["CASES", "CaseFactory"]
