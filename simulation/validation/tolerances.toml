@@ -1,0 +1,98 @@
+schema_version = 1
+
+# Tolerances are pre-registered here and locked by tolerances.lock.  Editing a
+# number requires regenerating the lock and reviewing the diff.  Error metrics
+# use reference = 0, so their allowance is the absolute entry; ratio metrics
+# use reference = 1 and are governed by the relative entry.
+
+# --- exact solutions -------------------------------------------------------
+[couette.profile_error]
+relative = 0.0
+absolute = 0.01
+tier = "A"
+rationale = "Max |u-u_exact|/U for the linear Couette profile; half-way bounce-back places walls at mid-links."
+
+[couette.transverse_speed]
+relative = 0.0
+absolute = 1.0e-3
+tier = "A"
+rationale = "Couette flow has exactly zero wall-normal and spanwise velocity."
+
+[poiseuille.profile_error]
+relative = 0.0
+absolute = 0.015
+tier = "A"
+rationale = "Max |u-u_exact|/u_peak for the parabolic profile with Guo forcing at matched resolution."
+
+[poiseuille.force_balance_error]
+relative = 0.0
+absolute = 0.01
+tier = "A"
+rationale = "Momentum handed to the walls must equal the applied body force over the channel volume."
+
+[poiseuille.symmetry_error]
+relative = 0.0
+absolute = 1.0e-6
+tier = "A"
+rationale = "A centred channel has a mirror-symmetric steady profile in lattice units."
+
+[taylor_green.kinetic_energy_ratio]
+relative = 0.02
+absolute = 0.0
+tier = "A"
+rationale = "Analytic exponential decay; allowance covers finite resolution and weak compressibility."
+
+[taylor_green.divergence_rms]
+relative = 0.0
+absolute = 1.0e-3
+tier = "A"
+rationale = "The incompressible solver must keep the periodic-domain velocity divergence small."
+
+# --- literature benchmarks -------------------------------------------------
+[cavity_ghia_100.centerline_u_error]
+relative = 0.0
+absolute = 0.05
+tier = "B"
+rationale = "Ghia et al. (1982) Table I; 5% of lid speed, matched 2-D cavity and Re."
+
+[cavity_ghia_100.centerline_v_error]
+relative = 0.0
+absolute = 0.05
+tier = "B"
+rationale = "Ghia et al. (1982) Table II; 5% of lid speed, matched 2-D cavity and Re."
+
+[cylinder_dfg_2d2.cd_error]
+relative = 0.0
+absolute = 0.05
+tier = "B"
+rationale = "DFG benchmark 2D-2; blockage and geometry must match the reference."
+
+[cylinder_dfg_2d2.cl_amplitude_error]
+relative = 0.0
+absolute = 0.10
+tier = "B"
+rationale = "Lift amplitude is more sensitive to resolution than mean drag."
+
+[cylinder_dfg_2d2.strouhal_error]
+relative = 0.0
+absolute = 0.05
+tier = "B"
+rationale = "Strouhal number from the lift signal; must use the lift trace, not drag."
+
+[porous_kozeny.permeability_ratio_error]
+relative = 0.0
+absolute = 0.10
+tier = "B"
+rationale = "Kozeny-Carman correlation is approximate; superficial velocity is required."
+
+[stokes_sphere.drag_coefficient_error]
+relative = 0.0
+absolute = 0.05
+tier = "B"
+rationale = "Stokes drag with a documented confinement correction."
+
+[tesla_valve.diodicity_error]
+relative = 0.0
+absolute = 0.10
+tier = "D"
+rationale = "Qualitative geometry comparison; no exact reference."

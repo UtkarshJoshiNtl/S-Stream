@@ -84,7 +84,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _parse_args(argv)
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if raw[:1] == ["validate"]:
+        from validation.run_all import main as validate_main
+
+        return validate_main(raw[1:])
+    args = _parse_args(raw)
 
     try:
         spec_data = _load_spec(Path(args.spec))

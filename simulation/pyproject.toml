@@ -22,17 +22,19 @@ mutation = [
 
 [project.scripts]
 sstream = "sstream.cli:main"
+sstream-validate = "validation.run_all:main"
 
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["sstream*"]
+include = ["sstream*", "validation*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q -m 'not slow'"
+addopts = "-q -m 'not slow and not validation'"
+pythonpath = ["."]
 markers = [
     "slow: long-running GPU solver/regression check (opt-in: run with pytest -m slow)",
     "cpu: fast CPU-only test",
@@ -59,6 +61,16 @@ ignore = ["E501"]
 # Warp requires ``float(0.0)`` to declare a mutable dynamic variable inside a
 # kernel; the literal form is a compile error in Warp's DSL.
 "sstream/lbm.py" = ["UP018"]
+# Old validation scripts are being replaced by the new harness; keep them
+# tracked for history but do not enforce style on them.
+"validation/*.py" = [
+    "I001",
+    "F401",
+    "F541",
+    "E501",
+    "B905",
+    "B007",
+]
 
 [tool.mypy]
 python_version = "3.11"
@@ -66,6 +78,7 @@ files = ["sstream"]
 check_untyped_defs = true
 ignore_missing_imports = true
 warn_unused_ignores = false
+exclude = ["validation/"]
 
 [[tool.mypy.overrides]]
 # Warp kernel bodies use ``wp.vec3f``-style runtime annotations that static
@@ -73,6 +86,12 @@ warn_unused_ignores = false
 # mistakes, but disable the Warp-specific annotation diagnostics.
 module = ["sstream.lbm", "sstream.dye"]
 disable_error_code = ["valid-type", "misc"]
+
+[[tool.mypy.overrides]]
+# Validation harness and cases are external to sstream; mypy should not flag them.
+module = ["validation", "validation.*"]
+ignore_errors = true
+follow_imports = "skip"
 
 [tool.importlinter]
 root_package = "sstream"

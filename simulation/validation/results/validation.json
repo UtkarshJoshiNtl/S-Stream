@@ -1,0 +1,343 @@
+{
+  "schema_version": 1,
+  "generated_utc": "2026-12-06T10:49:01.909743+00:00",
+  "provenance": {
+    "schema_version": 1,
+    "package": {
+      "name": "sstream-studio",
+      "version": "0.1.0"
+    },
+    "git": {
+      "commit": "7632b6635ae26f1e33618f9a703e70590dc29f0c",
+      "branch": "trust-first",
+      "dirty": true
+    },
+    "python": {
+      "version": "3.13.5",
+      "implementation": "CPython"
+    },
+    "platform": {
+      "system": "Linux",
+      "release": "6.6.87.2-microsoft-standard-WSL2",
+      "machine": "x86_64"
+    },
+    "warp": {
+      "version": "1.20.0",
+      "cuda_toolkit": "13.4",
+      "cuda_driver": "13.3",
+      "cuda_available": true,
+      "cuda_device_count": 1
+    },
+    "device": "cuda",
+    "seed": null,
+    "config_sha256": "0d3f477b5198162a3583e043c58073fb0b04e02dc275152cd802fe160059bd5f",
+    "created_utc": "2026-12-06T10:49:01.909720+00:00"
+  },
+  "summary": {
+    "total": 4,
+    "passed": 4,
+    "failed": 0,
+    "errored": 0
+  },
+  "cases": [
+    {
+      "name": "couette",
+      "category": "exact-solution",
+      "reference_source": "Plane Couette linear profile with half-way bounce-back; White, Viscous Fluid Flow, 3rd ed., Section 3-2",
+      "tolerance_id": "couette",
+      "status": "pass",
+      "elapsed_s": 2.026760540000396,
+      "work_units": 20480000,
+      "error": null,
+      "quantities": {
+        "profile_error": {
+          "value": 9.793043136599455e-05,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "transverse_speed": {
+          "value": 5.400021336754435e-06,
+          "unit": "1",
+          "uncertainty": 0.0
+        }
+      },
+      "assertions": [
+        {
+          "case": "couette",
+          "quantity": "profile_error",
+          "value": 9.793043136599455e-05,
+          "reference": 0.0,
+          "uncertainty": 0.0,
+          "tolerance": {
+            "relative": 0.0,
+            "absolute": 0.01
+          },
+          "relative_error": 9.793043136599455e-05,
+          "passed": true,
+          "tier": "A",
+          "provenance": {
+            "schema_version": 1,
+            "commit": "7632b6635ae26f1e33618f9a703e70590dc29f0c",
+            "package_version": "0.1.0",
+            "warp_version": "1.20.0",
+            "device": "cuda",
+            "config_hash": "210a6b22b6eff849184e73da6057bf0f37770fef5222d758f3bb515f837fabaa"
+          }
+        },
+        {
+          "case": "couette",
+          "quantity": "transverse_speed",
+          "value": 5.400021336754435e-06,
+          "reference": 0.0,
+          "uncertainty": 0.0,
+          "tolerance": {
+            "relative": 0.0,
+            "absolute": 0.001
+          },
+          "relative_error": 5.400021336754435e-06,
+          "passed": true,
+          "tier": "A",
+          "provenance": {
+            "schema_version": 1,
+            "commit": "7632b6635ae26f1e33618f9a703e70590dc29f0c",
+            "package_version": "0.1.0",
+            "warp_version": "1.20.0",
+            "device": "cuda",
+            "config_hash": "210a6b22b6eff849184e73da6057bf0f37770fef5222d758f3bb515f837fabaa"
+          }
+        }
+      ]
+    },
+    {
+      "name": "poiseuille",
+      "category": "exact-solution",
+      "reference_source": "Plane Poiseuille solution with half-way bounce-back; White, Viscous Fluid Flow, 3rd ed.",
+      "tolerance_id": "poiseuille",
+      "status": "pass",
+      "elapsed_s": 0.9474222040007589,
+      "work_units": 3840000,
+      "error": null,
+      "quantities": {
+        "profile_error": {
+          "value": 0.003763080519788503,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "force_balance_error": {
+          "value": 0.00019401684403424287,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "symmetry_error": {
+          "value": 8.195638656616211e-08,
+          "unit": "lattice",
+          "uncertainty": 0.0
+        }
+      },
+      "assertions": [
+        {
+          "case": "poiseuille",
+          "quantity": "profile_error",
+          "value": 0.003763080519788503,
+          "reference": 0.0,
+          "uncertainty": 0.0,
+          "tolerance": {
+            "relative": 0.0,
+            "absolute": 0.015
+          },
+          "relative_error": 0.003763080519788503,
+          "passed": true,
+          "tier": "A",
+          "provenance": {
+            "schema_version": 1,
+            "commit": "7632b6635ae26f1e33618f9a703e70590dc29f0c",
+            "package_version": "0.1.0",
+            "warp_version": "1.20.0",
+            "device": "cuda",
+            "config_hash": "9f199652b15cde5adc12b9aa47f51bcf1a90f04cac217a33db21f5458067b1ef"
+          }
+        },
+        {
+          "case": "poiseuille",
+          "quantity": "force_balance_error",
+          "value": 0.00019401684403424287,
+          "reference": 0.0,
+          "uncertainty": 0.0,
+          "tolerance": {
+            "relative": 0.0,
+            "absolute": 0.01
+          },
+          "relative_error": 0.00019401684403424287,
+          "passed": true,
+          "tier": "A",
+          "provenance": {
+            "schema_version": 1,
+            "commit": "7632b6635ae26f1e33618f9a703e70590dc29f0c",
+            "package_version": "0.1.0",
+            "warp_version": "1.20.0",
+            "device": "cuda",
+            "config_hash": "9f199652b15cde5adc12b9aa47f51bcf1a90f04cac217a33db21f5458067b1ef"
+          }
+        },
+        {
+          "case": "poiseuille",
+          "quantity": "symmetry_error",
+          "value": 8.195638656616211e-08,
+          "reference": 0.0,
+          "uncertainty": 0.0,
+          "tolerance": {
+            "relative": 0.0,
+            "absolute": 1e-06
+          },
+          "relative_error": 8.195638656616211e-08,
+          "passed": true,
+          "tier": "A",
+          "provenance": {
+            "schema_version": 1,
+            "commit": "7632b6635ae26f1e33618f9a703e70590dc29f0c",
+            "package_version": "0.1.0",
+            "warp_version": "1.20.0",
+            "device": "cuda",
+            "config_hash": "9f199652b15cde5adc12b9aa47f51bcf1a90f04cac217a33db21f5458067b1ef"
+          }
+        }
+      ]
+    },
+    {
+      "name": "taylor_green",
+      "category": "exact-solution",
+      "reference_source": "Taylor & Green (1937), Proc. R. Soc. Lond. A 158, 499-521",
+      "tolerance_id": "taylor_green",
+      "status": "pass",
+      "elapsed_s": 0.07056788000045344,
+      "work_units": 8192000,
+      "error": null,
+      "quantities": {
+        "kinetic_energy_ratio": {
+          "value": 0.9973854511727802,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "divergence_rms": {
+          "value": 5.096153032452071e-07,
+          "unit": "lattice",
+          "uncertainty": 0.0
+        }
+      },
+      "assertions": [
+        {
+          "case": "taylor_green",
+          "quantity": "kinetic_energy_ratio",
+          "value": 0.9973854511727802,
+          "reference": 1.0,
+          "uncertainty": 0.0,
+          "tolerance": {
+            "relative": 0.02,
+            "absolute": 0.0
+          },
+          "relative_error": 0.002614548827219787,
+          "passed": true,
+          "tier": "A",
+          "provenance": {
+            "schema_version": 1,
+            "commit": "7632b6635ae26f1e33618f9a703e70590dc29f0c",
+            "package_version": "0.1.0",
+            "warp_version": "1.20.0",
+            "device": "cuda",
+            "config_hash": "5b67df57cfdbdbaee9a4480101ca231449c8a11dec7634f2d41a3f95ba0e795e"
+          }
+        },
+        {
+          "case": "taylor_green",
+          "quantity": "divergence_rms",
+          "value": 5.096153032452071e-07,
+          "reference": 0.0,
+          "uncertainty": 0.0,
+          "tolerance": {
+            "relative": 0.0,
+            "absolute": 0.001
+          },
+          "relative_error": 5.096153032452071e-07,
+          "passed": true,
+          "tier": "A",
+          "provenance": {
+            "schema_version": 1,
+            "commit": "7632b6635ae26f1e33618f9a703e70590dc29f0c",
+            "package_version": "0.1.0",
+            "warp_version": "1.20.0",
+            "device": "cuda",
+            "config_hash": "5b67df57cfdbdbaee9a4480101ca231449c8a11dec7634f2d41a3f95ba0e795e"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cavity_ghia_100",
+      "category": "literature-benchmark",
+      "reference_source": "Ghia, Ghia & Shin (1982), J. Comput. Phys. 48, 387-411, Tables I-II, Re=100",
+      "tolerance_id": "cavity_ghia_100",
+      "status": "pass",
+      "elapsed_s": 29.426150499999494,
+      "work_units": 5242880000,
+      "error": null,
+      "quantities": {
+        "centerline_u_error": {
+          "value": 0.025711342692375183,
+          "unit": "1",
+          "uncertainty": 0.007037635962326824
+        },
+        "centerline_v_error": {
+          "value": 0.01073584947288031,
+          "unit": "1",
+          "uncertainty": 0.005720764387031969
+        }
+      },
+      "assertions": [
+        {
+          "case": "cavity_ghia_100",
+          "quantity": "centerline_u_error",
+          "value": 0.025711342692375183,
+          "reference": 0.0,
+          "uncertainty": 0.007037635962326824,
+          "tolerance": {
+            "relative": 0.0,
+            "absolute": 0.05
+          },
+          "relative_error": 0.025711342692375183,
+          "passed": true,
+          "tier": "B",
+          "provenance": {
+            "schema_version": 1,
+            "commit": "7632b6635ae26f1e33618f9a703e70590dc29f0c",
+            "package_version": "0.1.0",
+            "warp_version": "1.20.0",
+            "device": "cuda",
+            "config_hash": "97aa4a657e0549e66a7ae10649f23b7d2bcf4259e37f46c8eca8dabb39192133"
+          }
+        },
+        {
+          "case": "cavity_ghia_100",
+          "quantity": "centerline_v_error",
+          "value": 0.01073584947288031,
+          "reference": 0.0,
+          "uncertainty": 0.005720764387031969,
+          "tolerance": {
+            "relative": 0.0,
+            "absolute": 0.05
+          },
+          "relative_error": 0.01073584947288031,
+          "passed": true,
+          "tier": "B",
+          "provenance": {
+            "schema_version": 1,
+            "commit": "7632b6635ae26f1e33618f9a703e70590dc29f0c",
+            "package_version": "0.1.0",
+            "warp_version": "1.20.0",
+            "device": "cuda",
+            "config_hash": "97aa4a657e0549e66a7ae10649f23b7d2bcf4259e37f46c8eca8dabb39192133"
+          }
+        }
+      ]
+    }
+  ]
+}

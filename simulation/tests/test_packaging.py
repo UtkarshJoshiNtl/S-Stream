@@ -49,7 +49,7 @@ def _third_party_imports() -> set[str]:
                 if node.module:
                     imports.add(node.module.split(".")[0])
 
-    local = {"sstream"}
+    local = {"sstream", "validation"}
     stdlib = set(sys.stdlib_module_names) | {"__future__"}
     return {name for name in imports if name not in local and name not in stdlib}
 
