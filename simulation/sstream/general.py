@@ -44,9 +44,10 @@ import numpy as np
 from . import fields
 from .dye import DyeField
 from .flowframe import FlowFrame, parse_flow_axis
-from .lattice import TAU_MIN, LatticeUnits
+from .lattice import CS2, TAU_MIN, LatticeUnits
 from .lbm import LbmSolver
 from .spec import Box, Domain, Fluid, Inlet, solid_mask
+from .units import UnitConverter
 
 # Minimum simulated time per run, in flow-throughs.  Same as wind tunnel.
 MIN_FLOW_THROUGHS = 5.0
@@ -113,10 +114,14 @@ class GeneralResult:
     fluid: Fluid
     units: LatticeUnits
     solid: np.ndarray
+    # Field arrays are physical (SI): velocity m/s, density kg/m^3, vorticity
+    # 1/s, pressure Pa, Cp dimensionless.
     velocity: np.ndarray
     vorticity: np.ndarray
     dye: np.ndarray
     density: np.ndarray
+    pressure: np.ndarray
+    cp: np.ndarray
     force: np.ndarray  # mean force vector [fx, fy, fz]
     total_force: np.ndarray
     cd_trace: np.ndarray
@@ -166,13 +171,31 @@ class GeneralResult:
         return self.fluid.reynolds
 
     @property
+    def reynolds_input(self) -> float:
+        """Reynolds number implied by the fluid setup (the target)."""
+        return self.fluid.reynolds
+
+    @property
+    def reynolds_effective(self) -> float:
+        """Re from the *measured* freestream and the simulated lattice viscosity.
+
+        This is what the run actually resolved.  It differs from
+        :attr:`reynolds_input` when the probe freestream is not the nominal
+        inlet speed or when the viscosity floor clamped ``tau``.
+        """
+        u = self.freestream_lattice if self.freestream_lattice > 0.0 else self.units.u_lattice
+        return u * (self.fluid.reference_length / self.units.dx) / self.units.nu_lattice
+
+    # Backwards-compatible name for the simulated value.
+    @property
     def effective_reynolds(self) -> float:
-        """Re based on reference length and the *simulated* lattice viscosity."""
-        return (
-            self.units.u_lattice
-            * (self.fluid.reference_length / self.units.dx)
-            / self.units.nu_lattice
-        )
+        return self.reynolds_effective
+
+    @property
+    def mach(self) -> float:
+        """Freestream lattice Mach number."""
+        u = self.freestream_lattice if self.freestream_lattice > 0.0 else self.units.u_lattice
+        return u / float(np.sqrt(CS2))
 
 
 def _detect_flow_axis(domain: Domain) -> tuple[int, int] | None:
@@ -224,6 +247,9 @@ def run_general(
         dt = plan.u_lattice * dx / fluid.speed
         units = LatticeUnits(dx=dx, dt=dt, u_lattice=plan.u_lattice, tau=plan.tau, smagorinsky=plan.smagorinsky)
         tau_eff = plan.tau
+
+    # One converter for every SI <-> lattice quantity.
+    converter = UnitConverter.from_units(units, density_ref=fluid.density)
 
     # Ensure minimum flow-through coverage along the actual flow axis.
     per_flow_through = _steps_per_flow_through(frame.streamwise_length, fluid.speed, units.dt)
@@ -368,9 +394,14 @@ def run_general(
     check()
     report(96, "Deriving fields")
 
-    velocity = solver.velocity()
-    density = solver.density()
+    velocity_lattice = solver.velocity()
+    density_lattice = solver.density()
+    # Export and report physical fields in SI; the curl uses physical velocity
+    # and metre spacing, so it comes out in 1/s (no lattice/metre mixing).
+    velocity = np.asarray(converter.velocity(velocity_lattice), dtype=np.float32)
+    density = np.asarray(converter.density(density_lattice), dtype=np.float32)
     curl = fields.vorticity(velocity, box.grid_spacing)
+    pressure = np.asarray(converter.pressure_from_density(density_lattice), dtype=np.float32)
     dye_field = dye.numpy() if dye is not None else np.zeros(shape, dtype=np.float32)
 
     # Reference area normal to the flow axis, and the axes the projection uses.
@@ -400,10 +431,15 @@ def run_general(
     if not np.isfinite(u_ref2) or u_ref2 <= 0.0:
         u_ref2 = u_ref
 
-    # Dynamic pressure and force scaling
-    u_ref_physical = u_ref * units.dx / units.dt
+    # Dynamic pressure and force scaling (physical, via the converter).
+    u_ref_physical = converter.velocity(u_ref)
     dynamic_pressure_ref = 0.5 * fluid.density * u_ref_physical**2
-    scale = fluid.density * units.dx**4 / units.dt**2 / (dynamic_pressure_ref * area) if area > 0 else 1.0
+    scale = (
+        converter.force_scale / (dynamic_pressure_ref * area) if area > 0 else 1.0
+    )
+    cp = fields.pressure_coefficient(
+        density_lattice, u_lattice=u_ref, reference_density=1.0
+    ).astype(np.float32)
 
     drag_arr = np.asarray(drag, dtype=np.float64)
     lift_arr = np.asarray(lift, dtype=np.float64)
@@ -473,6 +509,8 @@ def run_general(
         vorticity=curl,
         dye=dye_field,
         density=density,
+        pressure=pressure,
+        cp=cp,
         force=mean_force,
         total_force=solver.total_wall_force(),
         cd_trace=cd_trace,

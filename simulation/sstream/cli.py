@@ -129,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
 
         print(f"Running spec: {args.spec}")
         print(f"Domain: {domain.shape.grid_shape}")
-        print(f"Fluid: Re={fluid.reynolds:.2f}")
+        print(f"Fluid: Re_input={fluid.reynolds:.2f}")
         print(f"Steps: {plan.steps}")
 
         result = run_general(
@@ -144,7 +144,10 @@ def main(argv: list[str] | None = None) -> int:
         summary = {
             "spec": str(args.spec),
             "domain_shape": domain.shape.grid_shape,
-            "fluid_reynolds": float(fluid.reynolds),
+            "reynolds_input": float(result.reynolds_input),
+            "reynolds_effective": float(result.reynolds_effective),
+            "mach": float(result.mach),
+            "tau": float(result.units.tau),
             "steps": result.steps,
             "elapsed_s": round(result.elapsed, 3),
             "device": result.device,
@@ -169,7 +172,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  Elapsed: {result.elapsed:.2f}s")
         print(f"  Cd: {result.cd:.4f}")
         print(f"  Cl: {result.cl:.4f}")
-        print(f"  Re: {result.reynolds:.0f}")
+        print(f"  Re_input: {result.reynolds_input:.2f}")
+        print(f"  Re_effective: {result.reynolds_effective:.2f}")
+        print(f"  Mach: {result.mach:.3f}")
         if result.warnings:
             print(f"  Warnings: {result.warnings}")
 

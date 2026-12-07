@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-07T11:44:53.627866+00:00",
+  "generated_utc": "2026-12-07T13:23:11.267727+00:00",
   "provenance": {
     "schema_version": 1,
     "package": {
@@ -8,7 +8,7 @@
       "version": "0.1.0"
     },
     "git": {
-      "commit": "094b0846f19cb59bbf41b2c8b00777ae1950a838",
+      "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
       "branch": "beta",
       "dirty": true
     },
@@ -31,7 +31,7 @@
     "device": "cuda",
     "seed": null,
     "config_sha256": "faaecdfbd38e17949358ad3b30176e18278b4fb4cf267c49b0d75f69f8ff632a",
-    "created_utc": "2026-12-07T11:44:53.627449+00:00"
+    "created_utc": "2026-12-07T13:23:11.267331+00:00"
   },
   "summary": {
     "total": 5,
@@ -46,7 +46,7 @@
       "reference_source": "Plane Couette linear profile with half-way bounce-back; White, Viscous Fluid Flow, 3rd ed., Section 3-2",
       "tolerance_id": "couette",
       "status": "pass",
-      "elapsed_s": 2.3652767589992436,
+      "elapsed_s": 2.9069651439986046,
       "work_units": 20480000,
       "error": null,
       "quantities": {
@@ -77,7 +77,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "094b0846f19cb59bbf41b2c8b00777ae1950a838",
+            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -99,7 +99,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "094b0846f19cb59bbf41b2c8b00777ae1950a838",
+            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -114,7 +114,7 @@
       "reference_source": "Plane Poiseuille solution with half-way bounce-back; White, Viscous Fluid Flow, 3rd ed.",
       "tolerance_id": "poiseuille",
       "status": "pass",
-      "elapsed_s": 0.8064091730002474,
+      "elapsed_s": 1.260504662999665,
       "work_units": 3840000,
       "error": null,
       "quantities": {
@@ -150,7 +150,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "094b0846f19cb59bbf41b2c8b00777ae1950a838",
+            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -172,7 +172,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "094b0846f19cb59bbf41b2c8b00777ae1950a838",
+            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -194,7 +194,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "094b0846f19cb59bbf41b2c8b00777ae1950a838",
+            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -209,7 +209,7 @@
       "reference_source": "Taylor & Green (1937), Proc. R. Soc. Lond. A 158, 499-521",
       "tolerance_id": "taylor_green",
       "status": "pass",
-      "elapsed_s": 0.06720711199977814,
+      "elapsed_s": 0.09438719699937792,
       "work_units": 8192000,
       "error": null,
       "quantities": {
@@ -240,7 +240,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "094b0846f19cb59bbf41b2c8b00777ae1950a838",
+            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -262,7 +262,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "094b0846f19cb59bbf41b2c8b00777ae1950a838",
+            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -277,7 +277,7 @@
       "reference_source": "Ghia, Ghia & Shin (1982), J. Comput. Phys. 48, 387-411, Tables I-II, Re=100",
       "tolerance_id": "cavity_ghia_100",
       "status": "pass",
-      "elapsed_s": 29.017609518000427,
+      "elapsed_s": 29.694860591998804,
       "work_units": 5242880000,
       "error": null,
       "quantities": {
@@ -308,7 +308,7 @@
           "tier": "B",
           "provenance": {
             "schema_version": 1,
-            "commit": "094b0846f19cb59bbf41b2c8b00777ae1950a838",
+            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -330,7 +330,7 @@
           "tier": "B",
           "provenance": {
             "schema_version": 1,
-            "commit": "094b0846f19cb59bbf41b2c8b00777ae1950a838",
+            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -345,12 +345,12 @@
       "reference_source": "Williamson (1996), Annu. Rev. Fluid Mech. 28, 477-539; unconfined-cylinder Re=100 reference with finite-blockage note",
       "tolerance_id": "cylinder_re100",
       "status": "pass",
-      "elapsed_s": 160.56831306799995,
+      "elapsed_s": 162.47558379999828,
       "work_units": 32400000000,
       "error": null,
       "quantities": {
         "cd": {
-          "value": 1.5663503183490908,
+          "value": 1.566349743577321,
           "unit": "1",
           "uncertainty": 0.05
         },
@@ -360,7 +360,12 @@
           "uncertainty": 0.0
         },
         "reynolds": {
-          "value": 100.00000000000017,
+          "value": 100.0,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "reynolds_effective": {
+          "value": 99.60711292384842,
           "unit": "1",
           "uncertainty": 0.0
         },
@@ -374,14 +379,14 @@
         {
           "case": "cylinder_re100",
           "quantity": "cd",
-          "value": 1.5663503183490908,
+          "value": 1.566349743577321,
           "reference": 1.33,
           "uncertainty": 0.05,
           "tolerance": {
             "relative": 0.2,
             "absolute": 0.0
           },
-          "relative_error": 0.1777070062775118,
+          "relative_error": 0.17770657411828644,
           "passed": true,
           "tier": "B",
           "provenance": {
@@ -391,19 +396,19 @@
         {
           "case": "cylinder_re100",
           "quantity": "reynolds",
-          "value": 100.00000000000017,
+          "value": 100.0,
           "reference": 100.0,
           "uncertainty": 0.0,
           "tolerance": {
             "relative": 0.02,
             "absolute": 0.0
           },
-          "relative_error": 1.7053025658242404e-15,
+          "relative_error": 0.0,
           "passed": true,
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "094b0846f19cb59bbf41b2c8b00777ae1950a838",
+            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",

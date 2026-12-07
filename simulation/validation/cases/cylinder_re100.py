@@ -109,7 +109,11 @@ class CylinderRe100Case:
         values = {
             "cd": Quantity(float(result.cd), "1", uncertainty=0.05),
             "blockage": Quantity(blockage, "1"),
-            "reynolds": Quantity(float(result.effective_reynolds), "1"),
+            # ``reynolds`` is the setup sanity check (the target Re).  The
+            # effective value uses the measured freestream and is reported
+            # alongside so a reader can see any drift.
+            "reynolds": Quantity(float(result.reynolds_input), "1"),
+            "reynolds_effective": Quantity(float(result.reynolds_effective), "1"),
         }
         if st is not None:
             values["strouhal"] = Quantity(st, "1", uncertainty=0.01)

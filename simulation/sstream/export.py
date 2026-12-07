@@ -14,31 +14,48 @@ import numpy as np
 from .general import GeneralResult
 from .provenance import build_provenance
 from .spec import Domain
+from .units import UnitConverter
+
+
+def _range(array: np.ndarray) -> list[float] | None:
+    """Finite [min, max] of an exported field, recorded as metadata."""
+    values = np.asarray(array)
+    if values.size == 0:
+        return None
+    return [float(np.nanmin(values)), float(np.nanmax(values))]
 
 
 def export_result(result: GeneralResult, output_dir: Path) -> dict[str, Path]:
     """Export all simulation data to files.
 
     Creates:
-    - velocity.npz: velocity field [nx,ny,nz,3]
-    - density.npz: density field [nx,ny,nz]
-    - vorticity.npz: vorticity field [nx,ny,nz,3]
+    - velocity.npz: physical velocity field [nx,ny,nz,3] (m/s)
+    - density.npz: physical density field [nx,ny,nz] (kg/m^3)
+    - pressure.npz: physical pressure field [nx,ny,nz] (Pa)
+    - cp.npz: pressure coefficient field [nx,ny,nz] (dimensionless)
+    - vorticity.npz: physical vorticity field [nx,ny,nz,3] (1/s)
     - dye.npz: dye concentration [nx,ny,nz]
     - solid.npz: solid mask [nx,ny,nz]
-    - force_history.csv: step,fx,fy,fz,cd,cl
-    - metadata.json: all parameters and results
+    - force_history.csv: step,fx_N,fy_N,fz_N,cd,cl (forces in N)
+    - metadata.json: all parameters, units, and results
 
     Returns dict of file paths.
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     paths = {}
 
-    # Export fields as compressed numpy arrays
+    # One converter for every SI <-> lattice quantity written below.
+    converter = UnitConverter.from_units(result.units, density_ref=result.fluid.density)
+
+    # Export fields as compressed numpy arrays.  Every array is physical (SI);
+    # the metadata states the unit of each one and records lattice scales in a
+    # separate block so nothing is left ambiguous.
     np.savez_compressed(
         output_dir / "velocity.npz",
         velocity=result.velocity,
         shape=result.velocity.shape,
         spacing=result.domain.shape.grid_spacing,
+        units="m/s",
     )
     paths["velocity"] = output_dir / "velocity.npz"
 
@@ -47,14 +64,34 @@ def export_result(result: GeneralResult, output_dir: Path) -> dict[str, Path]:
         density=result.density,
         shape=result.density.shape,
         spacing=result.domain.shape.grid_spacing,
+        units="kg/m^3",
     )
     paths["density"] = output_dir / "density.npz"
+
+    np.savez_compressed(
+        output_dir / "pressure.npz",
+        pressure=result.pressure,
+        shape=result.pressure.shape,
+        spacing=result.domain.shape.grid_spacing,
+        units="Pa",
+    )
+    paths["pressure"] = output_dir / "pressure.npz"
+
+    np.savez_compressed(
+        output_dir / "cp.npz",
+        cp=result.cp,
+        shape=result.cp.shape,
+        spacing=result.domain.shape.grid_spacing,
+        units="1",
+    )
+    paths["cp"] = output_dir / "cp.npz"
 
     np.savez_compressed(
         output_dir / "vorticity.npz",
         vorticity=result.vorticity,
         shape=result.vorticity.shape,
         spacing=result.domain.shape.grid_spacing,
+        units="1/s",
     )
     paths["vorticity"] = output_dir / "vorticity.npz"
 
@@ -63,6 +100,7 @@ def export_result(result: GeneralResult, output_dir: Path) -> dict[str, Path]:
         dye=result.dye,
         shape=result.dye.shape,
         spacing=result.domain.shape.grid_spacing,
+        units="1",
     )
     paths["dye"] = output_dir / "dye.npz"
 
@@ -71,33 +109,48 @@ def export_result(result: GeneralResult, output_dir: Path) -> dict[str, Path]:
         solid=result.solid,
         shape=result.solid.shape,
         spacing=result.domain.shape.grid_spacing,
+        units="1",
     )
     paths["solid"] = output_dir / "solid.npz"
 
-    # Export force history as CSV
+    # Export force history as CSV.  Force components are newtons; cd/cl are
+    # already dimensionless.
     csv_path = output_dir / "force_history.csv"
     with open(csv_path, "w") as f:
-        f.write("step,fx,fy,fz,cd,cl\n")
+        f.write("step,fx_N,fy_N,fz_N,cd,cl\n")
         for i, step in enumerate(result.sample_steps):
-            fx = result.fx_trace[i] if i < len(result.fx_trace) else 0.0
-            fy = result.fy_trace[i] if i < len(result.fy_trace) else 0.0
-            fz = result.fz_trace[i] if i < len(result.fz_trace) else 0.0
+            fx_trace = result.fx_trace[i] if i < len(result.fx_trace) else 0.0
+            fy_trace = result.fy_trace[i] if i < len(result.fy_trace) else 0.0
+            fz_trace = result.fz_trace[i] if i < len(result.fz_trace) else 0.0
+            force_vec = np.asarray(converter.force(np.array([fx_trace, fy_trace, fz_trace]))
+                            ).tolist()
+            fx, fy, fz = force_vec
             cd = result.cd_trace[i] if i < len(result.cd_trace) else 0.0
             cl = result.cl_trace[i] if i < len(result.cl_trace) else 0.0
-            f.write(f"{step},{fx:.6f},{fy:.6f},{fz:.6f},{cd:.6f},{cl:.6f}\n")
+            f.write(f"{step},{fx:.6e},{fy:.6e},{fz:.6e},{cd:.6f},{cl:.6f}\n")
     paths["force_history"] = csv_path
 
     # Export metadata as JSON
+    box = result.domain.shape
+    origin = box.grid_origin
+    spacing = box.grid_spacing
+    shape3 = box.grid_shape
+    cell_centre_bounds = [
+        [origin[i], origin[i] + (shape3[i] - 1) * spacing[i]] for i in range(3)
+    ]
     metadata = {
         "domain": {
             "shape": {
-                "length": result.domain.shape.length,
-                "width": result.domain.shape.width,
-                "height": result.domain.shape.height,
-                "cells_streamwise": result.domain.shape.cells_streamwise,
-                "grid_shape": result.domain.shape.grid_shape,
-                "grid_spacing": result.domain.shape.grid_spacing,
+                "length": box.length,
+                "width": box.width,
+                "height": box.height,
+                "cells_streamwise": box.cells_streamwise,
+                "grid_shape": box.grid_shape,
+                "grid_spacing": box.grid_spacing,
             },
+            "bounds": box.bounds,
+            "grid_origin": box.grid_origin,
+            "cell_centre_bounds": cell_centre_bounds,
             "boundaries": {
                 face: {
                     "type": type(bc).__name__,
@@ -113,15 +166,35 @@ def export_result(result: GeneralResult, output_dir: Path) -> dict[str, Path]:
             "kinematic_viscosity": result.fluid.kinematic_viscosity,
             "density": result.fluid.density,
             "reference_length": result.fluid.reference_length,
-            "reynolds": result.fluid.reynolds,
+            "reynolds_input": result.fluid.reynolds,
         },
         "units": {
+            "system": "SI",
             "dx": result.units.dx,
             "dt": result.units.dt,
             "u_lattice": result.units.u_lattice,
             "tau": result.units.tau,
             "nu_lattice": result.units.nu_lattice,
             "smagorinsky": result.units.smagorinsky,
+            # Scale factors: physical = lattice * scale.
+            "scales": converter.summarize(),
+            "fields": {
+                "velocity": "m/s",
+                "density": "kg/m^3",
+                "pressure": "Pa",
+                "cp": "1",
+                "vorticity": "1/s",
+                "dye": "1",
+                "solid": "1",
+            },
+        },
+        "field_ranges": {
+            "velocity": _range(result.velocity),
+            "density": _range(result.density),
+            "pressure": _range(result.pressure),
+            "cp": _range(result.cp),
+            "vorticity": _range(result.vorticity),
+            "dye": _range(result.dye),
         },
         "results": {
             "steps": result.steps,
@@ -134,6 +207,10 @@ def export_result(result: GeneralResult, output_dir: Path) -> dict[str, Path]:
             "cl_amplitude": result.cl_amplitude,
             "reference_area": result.reference_area,
             "blockage": result.blockage,
+            "reynolds_input": result.reynolds_input,
+            "reynolds_effective": result.reynolds_effective,
+            "mach": result.mach,
+            "tau": result.units.tau,
             "freestream_lattice": result.freestream_lattice,
             "freestream_probe_plane": result.freestream_probe_plane,
             "freestream_lattice_secondary": result.freestream_lattice_secondary,
@@ -149,8 +226,11 @@ def export_result(result: GeneralResult, output_dir: Path) -> dict[str, Path]:
             "converged": result.converged,
             "convergence_change": result.convergence_change,
             "convergence_tol": result.convergence_tol,
-            "force": result.force.tolist(),
-            "total_force": result.total_force.tolist(),
+            # Force vectors are reported in newtons; the raw lattice values are
+            # reproducible from these with ``units.scales.force``.
+            "force": np.asarray(converter.force(result.force)).tolist(),
+            "total_force": np.asarray(converter.force(result.total_force)).tolist(),
+            "force_units": "N",
         },
         "warnings": result.warnings,
     }

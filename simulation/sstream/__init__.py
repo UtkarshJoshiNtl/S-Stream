@@ -38,6 +38,7 @@ from .spec import (
     domain_to_lbm_config,
     solid_mask,
 )
+from .units import UnitConverter
 
 __all__ = [
     "Box",
@@ -64,6 +65,7 @@ __all__ = [
     "GeneralResult",
     "run_general",
     "FlowFrame",
+    "UnitConverter",
     "export_result",
     "export_domain",
 ]

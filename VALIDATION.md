@@ -1,13 +1,13 @@
 # Validation report
 
 > **Generated file — do not edit by hand.**
-> Generated from `validation/results/validation.json` at 2026-12-07T11:44:53.627866+00:00.
+> Generated from `validation/results/validation.json` at 2026-12-07T13:23:11.267727+00:00.
 > Overall status: **PASS** (5/5 cases passed).
 
 ## Provenance
 
 - Package: `sstream-studio 0.1.0`
-- Commit: `094b0846f19cb59bbf41b2c8b00777ae1950a838`
+- Commit: `fd70a2cd64a99dede4d826c4aefd8a6c576f14c5`
 - Branch: `beta`
 - Warp: `1.20.0` (CUDA toolkit `13.4`)
 - Device: `cuda`
@@ -16,11 +16,11 @@
 
 | Case | Category | Status | Assertions | Work units | Elapsed (s) |
 |---|---|---|---:|---:|---:|
-| couette | exact-solution | **PASS** | 2 | 20480000 | 2.37 |
-| poiseuille | exact-solution | **PASS** | 3 | 3840000 | 0.81 |
-| taylor_green | exact-solution | **PASS** | 2 | 8192000 | 0.07 |
-| cavity_ghia_100 | literature-benchmark | **PASS** | 2 | 5242880000 | 29.02 |
-| cylinder_re100 | literature-benchmark | **PASS** | 3 | 32400000000 | 160.57 |
+| couette | exact-solution | **PASS** | 2 | 20480000 | 2.91 |
+| poiseuille | exact-solution | **PASS** | 3 | 3840000 | 1.26 |
+| taylor_green | exact-solution | **PASS** | 2 | 8192000 | 0.09 |
+| cavity_ghia_100 | literature-benchmark | **PASS** | 2 | 5242880000 | 29.69 |
+| cylinder_re100 | literature-benchmark | **PASS** | 3 | 32400000000 | 162.48 |
 
 ## Assertions
 

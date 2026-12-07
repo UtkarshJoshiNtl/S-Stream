@@ -48,15 +48,21 @@ Run it:
 python -m sstream.cli spec.py --out results/
 ```
 
-This exports:
-- `velocity.npz` — velocity field [nx,ny,nz,3]
-- `density.npz` — density field [nx,ny,nz]
-- `vorticity.npz` — vorticity field [nx,ny,nz,3]
+This exports physical (SI) fields plus provenance:
+- `velocity.npz` — velocity field [nx,ny,nz,3] in m/s
+- `density.npz` — density field [nx,ny,nz] in kg/m^3
+- `pressure.npz` — pressure field [nx,ny,nz] in Pa
+- `cp.npz` — pressure coefficient [nx,ny,nz] (dimensionless)
+- `vorticity.npz` — vorticity field [nx,ny,nz,3] in 1/s
 - `dye.npz` — dye concentration [nx,ny,nz]
 - `solid.npz` — solid mask [nx,ny,nz]
-- `force_history.csv` — step,fx,fy,fz,cd,cl
-- `metadata.json` — all parameters and results
+- `force_history.csv` — step,fx_N,fy_N,fz_N,cd,cl (forces in N)
+- `metadata.json` — parameters, per-field units/ranges, `reynolds_input` vs
+  `reynolds_effective`, Mach, and a separate lattice-unit block
 - `summary.json` — quick summary
+
+No field mixes SI and lattice units: every array is SI and the metadata states
+each unit, with lattice scales recorded separately for reproducibility.
 
 ## Spec Layer
 
