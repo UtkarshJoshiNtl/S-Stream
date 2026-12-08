@@ -14,7 +14,10 @@ from .cavity_ghia import CavityGhiaCase
 from .couette import CouetteCase
 from .cylinder_re100 import CylinderRe100Case
 from .poiseuille import PoiseuilleCase
+from .stokes_sphere import StokesSphereCase
+from .tesla_valve import TeslaValveCase
 from .taylor_green import TaylorGreenCase
+from .porous_kozeny import PorousKozenyCase
 
 CaseFactory = Callable[..., ValidationCase]
 
@@ -24,6 +27,9 @@ CASES: dict[str, CaseFactory] = {
     TaylorGreenCase.name: TaylorGreenCase,
     CavityGhiaCase.name: CavityGhiaCase,
     CylinderRe100Case.name: CylinderRe100Case,
+    StokesSphereCase.name: StokesSphereCase,
+    TeslaValveCase.name: TeslaValveCase,
+    PorousKozenyCase.name: PorousKozenyCase,
 }
 
 __all__ = ["CASES", "CaseFactory"]

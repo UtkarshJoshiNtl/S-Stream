@@ -410,8 +410,8 @@ def random_porous_mask(
     """Random spheres thinned to a target porosity (fluid fraction).
 
     Spheres wrap periodically across the two cross-stream axes and stay a
-    margin away from the inlet/outlet planes, matching the validation case in
-    ``validation/porous_kc.py``.  ``radius`` is in cells.
+    margin away from the inlet/outlet planes, matching the
+    ``validation/cases/porous_kozeny.py`` harness case.  ``radius`` is in cells.
     """
     if not 0.0 < porosity < 1.0:
         raise ValueError("porosity must be in (0, 1)")

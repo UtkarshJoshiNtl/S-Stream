@@ -87,12 +87,12 @@ rationale = "Kozeny-Carman correlation is approximate; superficial velocity is r
 
 [stokes_sphere.drag_coefficient_error]
 relative = 0.0
-absolute = 0.05
-tier = "B"
-rationale = "Stokes drag with a documented confinement correction."
+absolute = 0.20
+tier = "C"
+rationale = "Stokes drag vs a first-order confinement-corrected 24/Re reference. Curved staircase geometry caps this at Tier C; 20% absorbs the approximate O(d/H) correction at the tested resolution."
 
 [tesla_valve.diodicity_error]
 relative = 0.0
 absolute = 0.10
 tier = "D"
-rationale = "Qualitative geometry comparison; no exact reference."
+rationale = "One-sided qualitative check: max(0, 1 - diodicity) must be near zero so reverse flow is not less resistive than forward flow. Geometry-only comparison, no exact reference."

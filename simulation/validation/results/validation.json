@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-07T13:23:11.267727+00:00",
+  "generated_utc": "2026-12-08T14:50:48.561466+00:00",
   "provenance": {
     "schema_version": 1,
     "package": {
@@ -8,7 +8,7 @@
       "version": "0.1.0"
     },
     "git": {
-      "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
+      "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
       "branch": "beta",
       "dirty": true
     },
@@ -28,14 +28,17 @@
       "cuda_available": true,
       "cuda_device_count": 1
     },
-    "device": "cuda",
+    "device": [
+      "cpu",
+      "cuda"
+    ],
     "seed": null,
-    "config_sha256": "faaecdfbd38e17949358ad3b30176e18278b4fb4cf267c49b0d75f69f8ff632a",
-    "created_utc": "2026-12-07T13:23:11.267331+00:00"
+    "config_sha256": "f25a81c30b6fdfd8ae4ed301d7ef71f7686a082fbdb7661d57c68e352aaa1b84",
+    "created_utc": "2026-12-08T14:50:48.561206+00:00"
   },
   "summary": {
-    "total": 5,
-    "passed": 5,
+    "total": 8,
+    "passed": 8,
     "failed": 0,
     "errored": 0
   },
@@ -46,7 +49,7 @@
       "reference_source": "Plane Couette linear profile with half-way bounce-back; White, Viscous Fluid Flow, 3rd ed., Section 3-2",
       "tolerance_id": "couette",
       "status": "pass",
-      "elapsed_s": 2.9069651439986046,
+      "elapsed_s": 2.559949340999083,
       "work_units": 20480000,
       "error": null,
       "quantities": {
@@ -77,7 +80,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
+            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -99,7 +102,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
+            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -114,7 +117,7 @@
       "reference_source": "Plane Poiseuille solution with half-way bounce-back; White, Viscous Fluid Flow, 3rd ed.",
       "tolerance_id": "poiseuille",
       "status": "pass",
-      "elapsed_s": 1.260504662999665,
+      "elapsed_s": 1.1884674670000095,
       "work_units": 3840000,
       "error": null,
       "quantities": {
@@ -150,7 +153,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
+            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -172,7 +175,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
+            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -194,7 +197,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
+            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -209,7 +212,7 @@
       "reference_source": "Taylor & Green (1937), Proc. R. Soc. Lond. A 158, 499-521",
       "tolerance_id": "taylor_green",
       "status": "pass",
-      "elapsed_s": 0.09438719699937792,
+      "elapsed_s": 0.07641309500104398,
       "work_units": 8192000,
       "error": null,
       "quantities": {
@@ -240,7 +243,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
+            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -262,7 +265,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
+            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -277,7 +280,7 @@
       "reference_source": "Ghia, Ghia & Shin (1982), J. Comput. Phys. 48, 387-411, Tables I-II, Re=100",
       "tolerance_id": "cavity_ghia_100",
       "status": "pass",
-      "elapsed_s": 29.694860591998804,
+      "elapsed_s": 34.377865342001314,
       "work_units": 5242880000,
       "error": null,
       "quantities": {
@@ -308,7 +311,7 @@
           "tier": "B",
           "provenance": {
             "schema_version": 1,
-            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
+            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -330,7 +333,7 @@
           "tier": "B",
           "provenance": {
             "schema_version": 1,
-            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
+            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -345,12 +348,12 @@
       "reference_source": "Williamson (1996), Annu. Rev. Fluid Mech. 28, 477-539; unconfined-cylinder Re=100 reference with finite-blockage note",
       "tolerance_id": "cylinder_re100",
       "status": "pass",
-      "elapsed_s": 162.47558379999828,
+      "elapsed_s": 186.4245491169986,
       "work_units": 32400000000,
       "error": null,
       "quantities": {
         "cd": {
-          "value": 1.566349743577321,
+          "value": 1.5663500847545568,
           "unit": "1",
           "uncertainty": 0.05
         },
@@ -365,7 +368,7 @@
           "uncertainty": 0.0
         },
         "reynolds_effective": {
-          "value": 99.60711292384842,
+          "value": 99.60709847489964,
           "unit": "1",
           "uncertainty": 0.0
         },
@@ -379,14 +382,14 @@
         {
           "case": "cylinder_re100",
           "quantity": "cd",
-          "value": 1.566349743577321,
+          "value": 1.5663500847545568,
           "reference": 1.33,
           "uncertainty": 0.05,
           "tolerance": {
             "relative": 0.2,
             "absolute": 0.0
           },
-          "relative_error": 0.17770657411828644,
+          "relative_error": 0.17770683064252388,
           "passed": true,
           "tier": "B",
           "provenance": {
@@ -408,7 +411,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "fd70a2cd64a99dede4d826c4aefd8a6c576f14c5",
+            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -430,6 +433,174 @@
           "tier": "B",
           "provenance": {
             "signal": "lift/cl_trace"
+          }
+        }
+      ]
+    },
+    {
+      "name": "stokes_sphere",
+      "category": "exact-solution",
+      "reference_source": "Stokes (1851); unconfined Cd = 24/Re with documented confinement correction for a finite-height channel",
+      "tolerance_id": "stokes_sphere",
+      "status": "pass",
+      "elapsed_s": 81.61649716600004,
+      "work_units": 15728640000,
+      "error": null,
+      "quantities": {
+        "cd_measured": {
+          "value": 65.12000775818822,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "cd_unconfined": {
+          "value": 48.0,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "cd_corrected": {
+          "value": 73.19999999999999,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "confinement_factor": {
+          "value": 1.525,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "drag_coefficient_error": {
+          "value": 0.11038240767502415,
+          "unit": "1",
+          "uncertainty": 0.0
+        }
+      },
+      "assertions": [
+        {
+          "case": "stokes_sphere",
+          "quantity": "drag_coefficient_error",
+          "value": 0.11038240767502415,
+          "reference": 0.0,
+          "uncertainty": 0.0,
+          "tolerance": {
+            "relative": 0.0,
+            "absolute": 0.2
+          },
+          "relative_error": 0.11038240767502415,
+          "passed": true,
+          "tier": "C",
+          "provenance": {
+            "cd_measured": 65.12000775818822,
+            "cd_unconfined": 48.0,
+            "cd_corrected": 73.19999999999999,
+            "confinement_factor": 1.525
+          }
+        }
+      ]
+    },
+    {
+      "name": "tesla_valve",
+      "category": "experimental",
+      "reference_source": "Fadl et al. (2009); diodicity D = \u0394P_rev/\u0394P_fwd at Q=const; Tier D: qualitative geometry comparison, no exact reference tolerance.",
+      "tolerance_id": "tesla_valve",
+      "status": "pass",
+      "elapsed_s": 55.860938654001075,
+      "work_units": 245760000,
+      "error": null,
+      "quantities": {
+        "pressure_drop_forward": {
+          "value": 0.002027432123819987,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "pressure_drop_reverse": {
+          "value": 0.0022277037302652993,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "diodicity": {
+          "value": 1.0987809180353574,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "diodicity_error": {
+          "value": 0.0,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "mean_velocity_forward": {
+          "value": 0.013969572260975838,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "mean_velocity_reverse": {
+          "value": -0.015375819988548756,
+          "unit": "1",
+          "uncertainty": 0.0
+        }
+      },
+      "assertions": [
+        {
+          "case": "tesla_valve",
+          "quantity": "diodicity_error",
+          "value": 0.0,
+          "reference": 0.0,
+          "uncertainty": 0.0,
+          "tolerance": {
+            "relative": 0.0,
+            "absolute": 0.1
+          },
+          "relative_error": 0.0,
+          "passed": true,
+          "tier": "D",
+          "provenance": {
+            "diodicity": 1.0987809180353574,
+            "pressure_drop_forward": 0.002027432123819987,
+            "pressure_drop_reverse": 0.0022277037302652993
+          }
+        }
+      ]
+    },
+    {
+      "name": "porous_kozeny",
+      "category": "experimental",
+      "reference_source": "Kozeny-Carman correlation for packed beds of spheres; superficial velocity required for k = U * nu * L / dp",
+      "tolerance_id": "porous_kozeny",
+      "status": "pass",
+      "elapsed_s": 30.409820919001504,
+      "work_units": 4423680000,
+      "error": null,
+      "quantities": {
+        "permeability_ratio": {
+          "value": 0.9606660505393306,
+          "unit": "1",
+          "uncertainty": 0.0
+        },
+        "permeability_ratio_error": {
+          "value": -0.03933394946066937,
+          "unit": "1",
+          "uncertainty": 0.0
+        }
+      },
+      "assertions": [
+        {
+          "case": "porous_kozeny",
+          "quantity": "permeability_ratio_error",
+          "value": -0.03933394946066937,
+          "reference": 0.0,
+          "uncertainty": 0.0,
+          "tolerance": {
+            "relative": 0.0,
+            "absolute": 0.1
+          },
+          "relative_error": 0.03933394946066937,
+          "passed": true,
+          "tier": "B",
+          "provenance": {
+            "schema_version": 1,
+            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
+            "package_version": "0.1.0",
+            "warp_version": "1.20.0",
+            "device": "cuda",
+            "config_hash": "7e5d03108182310b3c4f7fe6525ffe8d15f8fe2aa2a9c971502e5db870ecd380"
           }
         }
       ]
