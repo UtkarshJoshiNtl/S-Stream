@@ -181,6 +181,10 @@ class LbmConfig:
     tau: float = 0.6
     smagorinsky: float = 0.0
     body_force: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    # Optional spatially varying body force in lattice units, shape
+    # (nx, ny, nz, 3).  Mutually exclusive with ``body_force``.  This is the
+    # hook used by the method of manufactured solutions.
+    body_force_field: np.ndarray | None = None
     periodic: tuple[bool, bool, bool] = (True, False, True)
     # Per-face boundary conditions.  Keys are a subset of WALL_FACES; omitted
     # faces default to no-slip walls.  When None, the legacy fields below
@@ -220,6 +224,16 @@ class LbmConfig:
             raise ValueError("inlet_speed cannot be negative")
         if self.moving_wall_speed < 0.0:
             raise ValueError("moving_wall_speed cannot be negative")
+        if self.body_force_field is not None:
+            field_shape = np.asarray(self.body_force_field).shape
+            expected = self.shape + (3,)
+            if field_shape != expected:
+                raise ValueError(
+                    f"body_force_field shape {field_shape} does not match "
+                    f"(nx, ny, nz, 3) = {expected}"
+                )
+            if any(self.body_force):
+                raise ValueError("set either body_force or body_force_field, not both")
 
         self.wall_modes = dict(self.wall_modes)
         unknown = set(self.wall_modes) - set(WALL_FACES)
@@ -549,6 +563,8 @@ def _step_kernel(
     gx: float,
     gy: float,
     gz: float,
+    body_force_field: wp.array3d(dtype=wp.vec3),
+    use_force_field: int,
     per_x: int,
     per_y: int,
     per_z: int,
@@ -777,10 +793,21 @@ def _step_kernel(
             tau_eff = tau_min
 
     # --- Guo-forced BGK collision ----------------------------------------
+    # A spatially varying body force (used by the method of manufactured
+    # solutions) overrides the uniform one; the scalar path stays allocation-
+    # free for the common case.
+    bgx = gx
+    bgy = gy
+    bgz = gz
+    if use_force_field == 1:
+        bv = body_force_field[x, y, z]
+        bgx = bv[0]
+        bgy = bv[1]
+        bgz = bv[2]
     inv_2rho = 0.5 * inv_rho
-    uxe = ux + gx * inv_2rho
-    uye = uy + gy * inv_2rho
-    uze = uz + gz * inv_2rho
+    uxe = ux + bgx * inv_2rho
+    uye = uy + bgy * inv_2rho
+    uze = uz + bgz * inv_2rho
     speed2_e = uxe * uxe + uye * uye + uze * uze
     source_scale = 1.0 - 0.5 / tau_eff
     half_speed2_e = 0.5 * speed2_e
@@ -795,8 +822,8 @@ def _step_kernel(
         w = weights[i] * rho
         feq = w * (1.0 + cue * inv_cs2 + 0.5 * cue_sq * inv_cs2_sq - half_speed2_e * inv_cs2)
         cu = cu_vals[i]
-        cg = cx * gx + cy * gy + cz * gz
-        src = source_scale * weights[i] * (((cx - ux) * gx + (cy - uy) * gy + (cz - uz) * gz) * inv_cs2 + cu * cg * inv_cs2_sq)
+        cg = cx * bgx + cy * bgy + cz * bgz
+        src = source_scale * weights[i] * (((cx - ux) * bgx + (cy - uy) * bgy + (cz - uz) * bgz) * inv_cs2 + cu * cg * inv_cs2_sq)
         f_out[i, x, y, z] = f - (f - feq) / tau_eff + src
 
     rho_field[x, y, z] = rho
@@ -855,6 +882,18 @@ class LbmSolver:
             else:
                 face_role[FACE_INDEX[face]] = 2
         self._face_role = wp.array(face_role, dtype=wp.int32, device=self.device)
+        # Spatially varying body force (method of manufactured solutions).
+        # The scalar path keeps a zero array so the kernel signature is fixed.
+        if config.body_force_field is not None:
+            self._body_force_field = wp.array(
+                np.ascontiguousarray(config.body_force_field, dtype=np.float32),
+                dtype=wp.vec3,
+                device=self.device,
+            )
+            self._use_force_field = 1
+        else:
+            self._body_force_field = wp.zeros(config.shape, dtype=wp.vec3, device=self.device)
+            self._use_force_field = 0
         self.solid = wp.array(mask, dtype=wp.uint8, device=self.device)
         self._solid_cells = int(mask.sum())
         self._fluid = mask == 0
@@ -1010,6 +1049,8 @@ class LbmSolver:
                 gx,
                 gy,
                 gz,
+                self._body_force_field,
+                self._use_force_field,
                 1 if cfg.periodic[0] else 0,
                 1 if cfg.periodic[1] else 0,
                 1 if cfg.periodic[2] else 0,
