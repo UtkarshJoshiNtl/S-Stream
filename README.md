@@ -59,8 +59,10 @@ This exports physical (SI) fields plus provenance:
 - `solid.npz` — solid mask [nx,ny,nz]
 - `force_history.csv` — step,fx_N,fy_N,fz_N,cd,cl (forces in N)
 - `metadata.json` — parameters, per-field units/ranges, `reynolds_input` vs
-  `reynolds_effective`, Mach, and a separate lattice-unit block
+  `reynolds_effective`, Mach, `report_card`, and a separate lattice-unit block
 - `summary.json` — quick summary
+- `frames/` — field snapshots at `frame_every` cadence (if enabled), with
+  `frames.json` manifest
 
 No field mixes SI and lattice units: every array is SI and the metadata states
 each unit, with lattice scales recorded separately for reproducibility.
@@ -94,6 +96,26 @@ The general pipeline (`sstream.general`) runs any `Domain` spec with:
 - Dye advection (passive scalar visualization)
 - Convergence detection (early stopping)
 - Freestream probing (for force coefficient calculation)
+- Unsteady analysis (Strouhal number, regime classification)
+- Checkpoint/restart for long runs
+- Frame timeline output (controlled-cadence field snapshots)
+- Report card (`metadata.json` → `report_card`)
+
+## Unsteady Analysis & Restart
+
+`GeneralPlan` exposes the Phase 6 controls:
+
+- `frame_every` — write a field snapshot every N steps (exported under `frames/`)
+- `checkpoint_every` — write a solver checkpoint every N steps
+- `checkpoint_dir` — directory for checkpoints (default: `./checkpoints`)
+- `resume_from` — path to a checkpoint to continue from
+
+`GeneralResult` reports:
+
+- `regime` — `"steady"` or `"unsteady"` (from the lift trace)
+- `strouhal`, `strouhal_uncertainty`, `shedding_cycles`, `shedding_frequency`
+- `frame_steps`, `frame_data`, `checkpoint_steps`
+- `report_card()` — machine-readable trustworthiness summary
 
 ## Export
 

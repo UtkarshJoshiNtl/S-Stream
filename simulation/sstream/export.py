@@ -113,6 +113,34 @@ def export_result(result: GeneralResult, output_dir: Path) -> dict[str, Path]:
     )
     paths["solid"] = output_dir / "solid.npz"
 
+    # Export frame timeline (if any).  Each frame is a compressed NPZ with the
+    # step it was taken at plus the physical fields requested by the manifest.
+    if result.frame_data:
+        frames_dir = output_dir / "frames"
+        frames_dir.mkdir(parents=True, exist_ok=True)
+        frame_paths = []
+        for entry in result.frame_data:
+            step = int(entry["step"])
+            frame_path = frames_dir / f"frame_{step:06d}.npz"
+            np.savez_compressed(
+                frame_path,
+                step=step,
+                velocity=entry["velocity"],
+                density=entry["density"],
+                solid=result.solid,
+            )
+            frame_paths.append(frame_path)
+        manifest = {
+            "count": len(frame_paths),
+            "every": result.frame_steps[1] - result.frame_steps[0] if len(result.frame_steps) > 1 else 0,
+            "fields": ["velocity", "density", "solid"],
+            "steps": result.frame_steps,
+        }
+        manifest_path = frames_dir / "frames.json"
+        manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        paths["frames_manifest"] = manifest_path
+        paths["frames"] = frames_dir
+
     # Export force history as CSV.  Force components are newtons; cd/cl are
     # already dimensionless.
     csv_path = output_dir / "force_history.csv"
@@ -233,6 +261,7 @@ def export_result(result: GeneralResult, output_dir: Path) -> dict[str, Path]:
             "force_units": "N",
         },
         "warnings": result.warnings,
+        "report_card": result.report_card(),
     }
 
     # Provenance is hashed from the same reportable config, so a manifest is

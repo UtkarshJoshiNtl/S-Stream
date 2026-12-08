@@ -38,6 +38,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -97,6 +98,18 @@ class GeneralPlan:
     # under-resolved body, ...).  By default the run proceeds and the result is
     # marked ``downgraded``/``invalid`` instead of being thrown away.
     enforce_envelope: bool = False
+    # Restart from a solver checkpoint (``LbmSolver.save_checkpoint``).  The
+    # run continues from the checkpoint's step count; ``steps`` is the *total*
+    # step target, not additional steps.
+    resume_from: str | None = None
+    # Write a field snapshot every ``frame_every`` steps (0 disables).  Frames
+    # are exported under ``frames/`` by :func:`sstream.export.export_result`.
+    frame_every: int = 0
+    # Write a solver checkpoint every ``checkpoint_every`` steps (0 disables).
+    checkpoint_every: int = 0
+    # Directory for checkpoints written during the run (default: alongside
+    # the output, i.e. the caller's responsibility to pass a path).
+    checkpoint_dir: str | None = None
 
     def __post_init__(self) -> None:
         if self.steps < 1:
@@ -107,6 +120,10 @@ class GeneralPlan:
             raise ValueError("convergence_tol must be positive when set")
         if self.convergence_window < 5:
             raise ValueError("convergence_window must be >= 5")
+        if self.frame_every < 0:
+            raise ValueError("frame_every must be >= 0")
+        if self.checkpoint_every < 0:
+            raise ValueError("checkpoint_every must be >= 0")
         parse_flow_axis(self.flow_axis)
 
 
@@ -166,6 +183,21 @@ class GeneralResult:
     # Machine-readable validity envelope: level, findings, and the values that
     # produced them.  See :mod:`sstream.envelope`.
     envelope: dict[str, Any] = field(default_factory=dict)
+    # Unsteady analysis (Phase 6).  ``regime`` is "steady" or "unsteady";
+    # ``strouhal``/``strouhal_uncertainty``/``shedding_cycles`` are populated
+    # only when the lift trace supports a frequency claim.
+    regime: str = "steady"
+    strouhal: float | None = None
+    strouhal_uncertainty: float | None = None
+    shedding_cycles: float | None = None
+    shedding_frequency: float | None = None
+    # Frame timeline: the step numbers at which field snapshots were taken.
+    frame_steps: list[int] = field(default_factory=list)
+    # Field snapshots taken during the run (physical units).  Each entry is a
+    # dict with ``step``, ``velocity`` and ``density``; ``solid`` is shared.
+    frame_data: list[dict] = field(default_factory=list)
+    # Steps at which a solver checkpoint was written during the run.
+    checkpoint_steps: list[int] = field(default_factory=list)
 
     @property
     def validity(self) -> str:
@@ -214,6 +246,60 @@ class GeneralResult:
         """Freestream lattice Mach number."""
         u = self.freestream_lattice if self.freestream_lattice > 0.0 else self.units.u_lattice
         return u / float(np.sqrt(CS2))
+
+    def report_card(self) -> dict[str, Any]:
+        """Machine-readable summary of the run's trustworthiness.
+
+        This is the single object a downstream tool needs to decide whether
+        the numbers can be cited: regime, convergence, validity envelope,
+        Strouhal (when shedding), resolution, and provenance.  It is JSON
+        serializable and stable across runs.
+        """
+        from .provenance import build_provenance
+
+        return {
+            "schema_version": 1,
+            "regime": self.regime,
+            "validity": self.validity,
+            "convergence": {
+                "converged": self.converged,
+                "change": self.convergence_change,
+                "tolerance": self.convergence_tol,
+            },
+            "envelope": self.envelope,
+            "strouhal": {
+                "value": self.strouhal,
+                "uncertainty": self.strouhal_uncertainty,
+                "cycles": self.shedding_cycles,
+                "frequency": self.shedding_frequency,
+            },
+            "resolution": {
+                "cells_per_reference_length": (
+                    self.fluid.reference_length / self.units.dx
+                    if self.units.dx > 0.0
+                    else 0.0
+                ),
+                "blockage": self.blockage,
+                "frontal_blockage": self.frontal_blockage,
+            },
+            "reynolds": {
+                "input": self.reynolds_input,
+                "effective": self.reynolds_effective,
+            },
+            "mach": self.mach,
+            "steps": self.steps,
+            "elapsed_s": self.elapsed,
+            "device": self.device,
+            "warnings": list(self.warnings),
+            "provenance": build_provenance(
+                config={
+                    "domain": self.domain.shape.grid_shape,
+                    "fluid": self.fluid.reynolds,
+                    "steps": self.steps,
+                },
+                device=self.device,
+            ),
+        }
 
 
 def _detect_flow_axis(domain: Domain) -> tuple[int, int] | None:
@@ -342,6 +428,17 @@ def run_general(
     else:
         solver.initialize()
 
+    # Restart from a checkpoint: the solver's step count becomes the offset
+    # for the run loop, so ``steps`` is the total target, not additional steps.
+    start_step = 0
+    if plan.resume_from is not None:
+        solver.load_checkpoint(plan.resume_from)
+        start_step = solver.steps
+        if start_step >= steps:
+            raise ValueError(
+                f"checkpoint is already at step {start_step}, target is {steps}"
+            )
+
     # Dye is emitted on the inlet plane of the flow frame, not a hardcoded x=0.
     tangential = frame.tangential_axes
     stripe = max(3, min(shape[tangential[0]], shape[tangential[1]]) // 6)
@@ -368,6 +465,9 @@ def run_general(
     lift: list[float] = []
     probe_speeds, probe_speeds2 = [], []
     sample_steps: list[int] = []
+    frame_steps: list[int] = []
+    frame_data: list[dict] = []
+    checkpoint_steps: list[int] = []
     clock = time.perf_counter()
     converged: bool | None = None
     convergence_change: float | None = None
@@ -398,6 +498,18 @@ def run_general(
         solver.step()
         if dye is not None:
             dye.step(solver.u, solver.solid)
+        # Frame timeline: snapshot physical fields at a controlled cadence.
+        if plan.frame_every and step % plan.frame_every == 0:
+            velocity_snap = np.asarray(converter.velocity(solver.velocity()), dtype=np.float32)
+            density_snap = np.asarray(converter.density(solver.density()), dtype=np.float32)
+            frame_data.append({"step": step, "velocity": velocity_snap, "density": density_snap})
+            frame_steps.append(step)
+        # Periodic checkpoint for restart.
+        if plan.checkpoint_every and step % plan.checkpoint_every == 0:
+            ckpt_dir = Path(plan.checkpoint_dir) if plan.checkpoint_dir else Path.cwd() / "checkpoints"
+            ckpt_dir.mkdir(parents=True, exist_ok=True)
+            solver.save_checkpoint(ckpt_dir / f"checkpoint_{step:06d}.npz")
+            checkpoint_steps.append(step)
         if step % sample_every == 0:
             sample = solver.sample_axis(
                 frame.axis, probe_plane, probe_plane2, direction=frame.direction
@@ -423,20 +535,30 @@ def run_general(
             report(1 + int(94 * step / steps), f"Solving · step {step:,} / {steps:,}")
         return False
 
-    report(1, "Warming up")
-    warm = min(1000, steps)  # Shorter warmup for general domains
-    for step in range(1, warm + 1):
-        if do_step(step):
-            break
-
-    final_step = converged_step
-    if converged_step == steps:
-        for step in range(warm + 1, steps + 1):
+    if start_step > 0:
+        # Resuming from a checkpoint: skip warmup, continue from the saved step.
+        report(1, f"Resuming from step {start_step}")
+        for step in range(start_step + 1, steps + 1):
             if do_step(step):
                 final_step = converged_step
                 break
         else:
             final_step = steps
+    else:
+        report(1, "Warming up")
+        warm = min(1000, steps)  # Shorter warmup for general domains
+        for step in range(1, warm + 1):
+            if do_step(step):
+                break
+
+        final_step = converged_step
+        if converged_step == steps:
+            for step in range(warm + 1, steps + 1):
+                if do_step(step):
+                    final_step = converged_step
+                    break
+            else:
+                final_step = steps
 
     check()
     report(96, "Deriving fields")
@@ -560,6 +682,23 @@ def run_general(
 
     report(100, "Done")
 
+    # --- unsteady analysis -------------------------------------------------
+    cl_arr = np.asarray(cl_trace, dtype=np.float64)
+    sample_arr = np.asarray(sample_steps, dtype=np.int64)
+    regime = fields.classify_regime(cl_arr, sample_steps=sample_arr)
+    st_result = fields.strouhal_analysis(
+        cl_arr,
+        sample_steps=sample_arr,
+        reference_length_lattice=(
+            fluid.reference_length / dx if fluid.reference_length > 0.0 and dx > 0.0 else 0.0
+        ),
+        u_lattice=u_ref if np.isfinite(u_ref) and u_ref > 0.0 else plan.u_lattice,
+    )
+    strouhal = st_result["strouhal"] if st_result else None
+    strouhal_uncertainty = st_result["strouhal_uncertainty"] if st_result else None
+    shedding_cycles = st_result["cycles"] if st_result else None
+    shedding_frequency = st_result["frequency"] if st_result else None
+
     return GeneralResult(
         domain=domain,
         fluid=fluid,
@@ -611,6 +750,14 @@ def run_general(
             "values": envelope_values,
             "findings": [finding.to_dict() for finding in envelope_findings],
         },
+        regime=regime,
+        strouhal=strouhal,
+        strouhal_uncertainty=strouhal_uncertainty,
+        shedding_cycles=shedding_cycles,
+        shedding_frequency=shedding_frequency,
+        frame_steps=frame_steps,
+        frame_data=frame_data,
+        checkpoint_steps=checkpoint_steps,
     )
 
 

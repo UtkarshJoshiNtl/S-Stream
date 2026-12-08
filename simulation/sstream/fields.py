@@ -71,6 +71,116 @@ def pressure_coefficient(
     )
 
 
+def _uniform_step(steps: np.ndarray) -> float | None:
+    """Median sampling interval when ``steps`` is uniform, else ``None``."""
+    if steps.size < 2:
+        return None
+    deltas = np.diff(steps)
+    step_dt = float(np.median(deltas))
+    if step_dt <= 0.0 or not np.allclose(deltas, step_dt, rtol=1e-3, atol=1e-6):
+        return None
+    return step_dt
+
+
+def _dominant_frequency(
+    values: np.ndarray,
+    step_dt: float,
+) -> tuple[float, float, float] | None:
+    """Return ``(frequency, peak_power_fraction, bin_width)`` or ``None``.
+
+    ``frequency`` is in cycles per lattice step.  The Hann window suppresses
+    DC and startup transients; the caller decides whether the peak has enough
+    cycles to be trusted.
+    """
+    centred = values - float(np.mean(values))
+    if float(np.sqrt(np.mean(centred**2))) <= 1e-12:
+        return None
+    window = np.hanning(centred.size)
+    spectrum = np.fft.rfft(centred * window)
+    freqs = np.fft.rfftfreq(centred.size, d=step_dt)
+    if freqs.size < 2:
+        return None
+    power = np.abs(spectrum) ** 2
+    # Exclude DC; the Hann window already suppresses it, but bin 0 is exact.
+    valid = freqs > 0.0
+    if not np.any(valid):
+        return None
+    peak_index = int(np.argmax(power[valid]))
+    peak_freq = float(freqs[valid][peak_index])
+    peak_power = float(power[valid][peak_index])
+    total_power = float(np.sum(power[valid]))
+    if total_power <= 0.0 or peak_power / total_power < 0.1:
+        return None
+    bin_width = float(freqs[1] - freqs[0]) if freqs.size > 1 else peak_freq
+    return peak_freq, peak_power / total_power, bin_width
+
+
+def strouhal_analysis(
+    signal: np.ndarray,
+    *,
+    sample_steps: np.ndarray | list[int],
+    reference_length_lattice: float,
+    u_lattice: float,
+    min_cycles: float = 2.0,
+) -> dict[str, float] | None:
+    """Strouhal number with an uncertainty estimate and cycle count.
+
+    Returns ``None`` when the signal cannot support a frequency claim (too
+    few samples, non-uniform cadence, no oscillation, or fewer than
+    ``min_cycles`` shedding cycles in the analysed tail).  Otherwise returns::
+
+        {"strouhal", "strouhal_uncertainty", "frequency", "cycles", "peak_power_fraction"}
+
+    ``frequency`` is in cycles per lattice step; ``cycles`` is the number of
+    shedding cycles covered by the analysed tail.  The uncertainty combines
+    the FFT bin width (half a bin) with a leakage allowance proportional to
+    the peak's share of the total power, so a clean tone gets a tight band
+    and a noisy one a wide one.
+    """
+    values = np.asarray(signal, dtype=np.float64)
+    steps = np.asarray(sample_steps, dtype=np.float64)
+    if values.size < 16 or steps.size != values.size:
+        return None
+    if u_lattice <= 0.0 or reference_length_lattice <= 0.0:
+        return None
+    step_dt = _uniform_step(steps)
+    if step_dt is None:
+        return None
+
+    # Use the tail so startup transients do not dominate the spectrum.
+    tail = max(16, int(round(values.size * 0.6)))
+    tail_values = values[-tail:]
+    tail_steps = steps[-tail:]
+    tail_dt = _uniform_step(tail_steps)
+    if tail_dt is None:
+        return None
+
+    peak = _dominant_frequency(tail_values, tail_dt)
+    if peak is None:
+        return None
+    peak_freq, peak_fraction, bin_width = peak
+
+    # Cycles are counted over the full analysed signal, not just the tail:
+    # the tail is a window for spectral estimation, but the shedding claim
+    # is about how many cycles the whole trace contains.
+    span = float(steps[-1] - steps[0])
+    cycles = peak_freq * span
+    if cycles < min_cycles:
+        return None
+
+    st = peak_freq * reference_length_lattice / u_lattice
+    # Half a frequency bin is the resolution floor; the leakage term widens
+    # the band when the peak does not dominate the spectrum.
+    rel_uncertainty = 0.5 * bin_width / peak_freq + (1.0 - peak_fraction)
+    return {
+        "strouhal": float(st),
+        "strouhal_uncertainty": float(abs(st) * rel_uncertainty),
+        "frequency": float(peak_freq),
+        "cycles": float(cycles),
+        "peak_power_fraction": float(peak_fraction),
+    }
+
+
 def strouhal_number(
     signal: np.ndarray,
     *,
@@ -92,44 +202,38 @@ def strouhal_number(
     Returns ``None`` when there is no usable oscillation (too few samples, no
     variation, or the peak is below the minimum-cycle threshold).
     """
+    result = strouhal_analysis(
+        signal,
+        sample_steps=sample_steps,
+        reference_length_lattice=reference_length_lattice,
+        u_lattice=u_lattice,
+        min_cycles=min_cycles,
+    )
+    return None if result is None else result["strouhal"]
+
+
+def classify_regime(
+    signal: np.ndarray,
+    *,
+    sample_steps: np.ndarray | list[int] | None = None,
+    threshold: float = 0.05,
+) -> str:
+    """Classify a force/lift trace as ``"steady"`` or ``"unsteady"``.
+
+    The metric is the coefficient of variation of the oscillating part of the
+    signal: ``rms(detrended) / (|mean| + eps)``.  A steady run has a flat
+    trace (Cv ~ 0); a shedding run has Cv well above the threshold.  The
+    threshold is deliberately conservative so numerical noise in a steady
+    solve does not flip the classification.
+    """
     values = np.asarray(signal, dtype=np.float64)
-    steps = np.asarray(sample_steps, dtype=np.float64)
-    if values.size < 16 or steps.size != values.size:
-        return None
-    if u_lattice <= 0.0 or reference_length_lattice <= 0.0:
-        return None
-
-    # Uniform sampling is required for a simple FFT frequency axis.
-    deltas = np.diff(steps)
-    step_dt = float(np.median(deltas))
-    if step_dt <= 0.0 or not np.allclose(deltas, step_dt, rtol=1e-3, atol=1e-6):
-        return None
-
-    # Use the tail so startup transients do not dominate the spectrum.
-    tail = max(16, int(round(values.size * 0.6)))
-    values = values[-tail:]
-    values = values - float(np.mean(values))
-    amplitude = float(np.sqrt(np.mean(values**2)))
-    if amplitude <= 1e-12:
-        return None
-
-    window = np.hanning(values.size)
-    spectrum = np.fft.rfft(values * window)
-    freqs = np.fft.rfftfreq(values.size, d=step_dt)  # cycles per lattice step
-    if freqs.size < 2:
-        return None
-
-    power = np.abs(spectrum) ** 2
-    min_freq = min_cycles / (values.size * step_dt)
-    valid = freqs >= min_freq
-    if not np.any(valid):
-        return None
-
-    peak_index = int(np.argmax(power[valid]))
-    peak_freq = float(freqs[valid][peak_index])
-    peak_power = float(power[valid][peak_index])
-    total_power = float(np.sum(power[valid]))
-    if total_power <= 0.0 or peak_power / total_power < 0.1:
-        return None
-
-    return float(peak_freq * reference_length_lattice / u_lattice)
+    if values.size < 8:
+        return "steady"
+    centred = values - float(np.mean(values))
+    rms = float(np.sqrt(np.mean(centred**2)))
+    mean_abs = abs(float(np.mean(values)))
+    # Normalise by mean + rms: a large DC offset cannot hide a real
+    # oscillation, and a zero-mean signal does not divide by zero.
+    scale = mean_abs + rms + 1e-12
+    cv = rms / scale
+    return "unsteady" if cv > threshold else "steady"

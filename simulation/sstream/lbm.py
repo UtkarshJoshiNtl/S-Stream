@@ -45,6 +45,7 @@ import os
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import warp as wp
@@ -1151,6 +1152,74 @@ class LbmSolver:
     def run(self, steps: int) -> None:
         for _ in range(int(steps)):
             self.step()
+
+    # -- checkpoint / restart ----------------------------------------------
+    def _checkpoint_tag(self) -> str:
+        """A short hash of the config+solid so a checkpoint cannot be
+        resumed into a different problem."""
+        import hashlib
+
+        payload = repr(
+            (
+                self.config.shape,
+                self.config.tau,
+                self.config.smagorinsky,
+                self.config.body_force,
+                self.config.periodic,
+                self.config._wall_codes,
+                self.config.gauge_pressure,
+                self.config._bc_faces,
+                tuple(
+                    (face, self.config._face_bcs[face].kind, self.config._face_bcs[face].velocity)
+                    for face in self.config._bc_faces
+                ),
+                self.solid.numpy().tobytes(),
+            )
+        )
+        return hashlib.sha256(payload.encode()).hexdigest()[:16]
+
+    def save_checkpoint(self, path: str | Path) -> None:
+        """Write the populations and step count to ``path`` (.npz).
+
+        Only ``f`` and ``steps`` are needed: ``f_new`` is scratch, and the
+        macro fields ``rho``/``u``/``force`` are recomputed by the next step.
+        The dye field is *not* checkpointed; a resumed run restarts dye from
+        zero (documented limitation — dye is a visual aid, not physics).
+        """
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # .numpy() synchronises the device, so the array is the true state.
+        np.savez(
+            path,
+            f=self.f.numpy(),
+            steps=np.int64(self.steps),
+            tag=np.str_(self._checkpoint_tag()),
+        )
+
+    def load_checkpoint(self, path: str | Path) -> None:
+        """Restore populations and step count from a checkpoint.
+
+        Raises ``ValueError`` when the checkpoint was written for a different
+        grid, solid mask, or boundary configuration.
+        """
+        path = Path(path)
+        data = np.load(path, allow_pickle=False)
+        f = data["f"]
+        steps = int(data["steps"])
+        tag = str(data["tag"])
+        if f.shape != self.f.shape:
+            raise ValueError(
+                f"checkpoint shape {f.shape} does not match solver shape {self.f.shape}"
+            )
+        expected = self._checkpoint_tag()
+        if tag != expected:
+            raise ValueError(
+                f"checkpoint {path} does not match this solver "
+                f"(tag {tag} != {expected}); the grid, solid, or BCs differ"
+            )
+        self.f = wp.array(f, dtype=wp.float32, device=self.device)
+        self.f_new = wp.zeros_like(self.f)
+        self.steps = steps
 
     # -- readback ----------------------------------------------------------
     def velocity(self) -> np.ndarray:
