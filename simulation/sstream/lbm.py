@@ -1318,3 +1318,35 @@ class LbmSolver:
     def max_speed(self) -> float:
         values = self.u.numpy()
         return float(np.sqrt((values * values).sum(axis=-1)).max())
+
+    def fluid_density_variation(self) -> float:
+        """``(max - min) / mean`` of density over fluid cells, rebuilt from ``f``.
+
+        The cached macro fields are deliberately left alone at imposed
+        boundaries: an inlet writes an equilibrium at the prescribed velocity
+        and an outlet may reset the density, but the cached ``rho``/``u`` were
+        computed before that write.  Measuring the validity envelope from them
+        would therefore report the boundary artifact (``rho`` swinging between
+        the inlet and outlet values) instead of the interior flow.  Rebuilding
+        the moment from ``f`` reads the state that is actually being advanced.
+        """
+        populations = self.f.numpy().astype(np.float64)
+        density = populations.sum(axis=0)
+        rho_fluid = density[self._fluid]
+        if rho_fluid.size == 0:
+            return float("inf")
+        mean = float(rho_fluid.mean())
+        if mean <= 0.0:
+            return float("inf")
+        return (float(rho_fluid.max()) - float(rho_fluid.min())) / mean
+
+    def fluid_peak_speed(self) -> float:
+        """Peak ``|u|`` over fluid cells, rebuilt from the populations."""
+        populations = self.f.numpy().astype(np.float64)
+        density = populations.sum(axis=0)
+        momentum = np.tensordot(DIRECTIONS.astype(np.float64), populations, axes=([0], [0]))
+        speed = np.sqrt((momentum * momentum).sum(axis=0)) / np.maximum(density, 1e-30)
+        peaks = speed[self._fluid]
+        if peaks.size == 0:
+            return float("inf")
+        return float(peaks.max())

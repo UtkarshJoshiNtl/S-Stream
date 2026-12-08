@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "study": "manufactured_taylor_green",
+  "quantity": "relative_l2_velocity_error",
+  "resolutions": [
+    16,
+    32,
+    64
+  ],
+  "refinement_ratio": 2.0,
+  "errors": [
+    0.00951893339030539,
+    0.0023081556336287134,
+    0.000536660527727925
+  ],
+  "observed_order": 2.025187397647044,
+  "richardson_extrapolated_error": -4.028961656781156e-05,
+  "gci_fine": 1.3438433480900553,
+  "uncertainty": 0.0007211876803696706,
+  "safety_factor": 1.25
+}

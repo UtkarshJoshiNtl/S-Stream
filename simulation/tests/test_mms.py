@@ -27,7 +27,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import warp as wp
-from sstream.convergence import observed_order
+from sstream.convergence import manufactured_taylor_green, observed_order
 from sstream.lattice import CS2, DIRECTIONS, WEIGHTS
 from sstream.lbm import LbmConfig, LbmSolver, pick_device
 
@@ -54,28 +54,7 @@ def _manufactured_fields(
     n: int, speed: float = _U, tau: float = _TAU
 ) -> tuple[np.ndarray, np.ndarray]:
     """Analytic velocity and the body force that makes it a steady solution."""
-    k = 2.0 * np.pi / n
-    amplitude = speed / k
-    nu = CS2 * (tau - 0.5)
-    x = np.arange(n)[:, None, None] * 1.0
-    y = np.arange(n)[None, :, None] * 1.0
-
-    u = np.zeros((n, n, _NZ, 3), dtype=np.float64)
-    u[..., 0] = amplitude * k * np.sin(k * x) * np.cos(k * y)
-    u[..., 1] = -amplitude * k * np.cos(k * x) * np.sin(k * y)
-    u = np.broadcast_to(u, (n, n, _NZ, 3)).copy()
-
-    ux, uy = u[..., 0], u[..., 1]
-    dux_dx = amplitude * k * k * np.cos(k * x) * np.cos(k * y)
-    dux_dy = -amplitude * k * k * np.sin(k * x) * np.sin(k * y)
-    duy_dx = amplitude * k * k * np.sin(k * x) * np.sin(k * y)
-    duy_dy = -amplitude * k * k * np.cos(k * x) * np.cos(k * y)
-
-    force = np.zeros_like(u)
-    # F = (u . grad)u - nu lap(u), with lap(u) = -2 k^2 u for this mode.
-    force[..., 0] = ux * dux_dx + uy * dux_dy + 2.0 * nu * k * k * ux
-    force[..., 1] = ux * duy_dx + uy * duy_dy + 2.0 * nu * k * k * uy
-    return u, force
+    return manufactured_taylor_green(n, speed=speed, tau=tau, nz=_NZ)
 
 
 def _l2_error(n: int) -> float:

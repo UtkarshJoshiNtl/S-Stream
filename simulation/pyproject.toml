@@ -23,6 +23,8 @@ mutation = [
 [project.scripts]
 sstream = "sstream.cli:main"
 sstream-validate = "validation.run_all:main"
+sstream-convergence = "validation.convergence_study:main"
+sstream-curved = "validation.curved_boundary:main"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -30,6 +32,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["sstream*", "validation*"]
+
+[tool.setuptools.package-data]
+sstream = ["*.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

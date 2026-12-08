@@ -34,6 +34,8 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+import numpy as np
+
 # A refinement ratio below this is too small for the differences to stand out
 # above round-off; the plan requires at least 1.3.
 MIN_REFINEMENT_RATIO = 1.3
@@ -154,3 +156,57 @@ def refinement_study(
     if not math.isclose(spacings[2] / spacings[1], r, rel_tol=1e-6):
         raise ValueError("grid spacings are not uniformly refined")
     return check_convergence(values, r, safety_factor=safety_factor)
+
+
+def manufactured_taylor_green(
+    n: int,
+    *,
+    speed: float,
+    tau: float,
+    nz: int = 4,
+) -> tuple[np.ndarray, np.ndarray]:
+    """A steady, divergence-free manufactured solution and its body force.
+
+    The velocity is a single Taylor-Green Fourier mode on an ``n x n`` periodic
+    domain (uniform in z)::
+
+        u =  A k sin(kx) cos(ky)
+        v = -A k cos(kx) sin(ky),   A = speed/k,  k = 2*pi/n
+
+    Because the field is one Fourier mode, ``lap(u) = -2 k**2 u`` exactly, so
+    choosing ``F = (u . grad) u - nu lap(u)`` makes ``u`` an exact steady
+    solution of the incompressible Navier-Stokes equations.  Refining ``n`` at
+    fixed physical wavelength (i.e. growing the cell count while ``k = 2*pi/n``)
+    is a genuine grid refinement; the LBM error should fall at the documented
+    second order.
+
+    Returns ``(velocity, force)`` as float64 arrays of shape ``(n, n, nz, 3)``.
+    """
+    if n < 4:
+        raise ValueError("n must be at least 4")
+    if speed <= 0.0:
+        raise ValueError("speed must be positive")
+    spacing = 1.0 / n
+    k = 2.0 * np.pi * spacing
+    nu = (1.0 / 3.0) * (tau - 0.5)  # CS2 * (tau - 1/2), D3Q19
+    amplitude = speed / k
+    x = np.arange(n)[:, None, None] * 1.0
+    y = np.arange(n)[None, :, None] * 1.0
+
+    velocity = np.zeros((n, n, nz, 3), dtype=np.float64)
+    velocity[..., 0] = amplitude * k * np.sin(k * x) * np.cos(k * y)
+    velocity[..., 1] = -amplitude * k * np.cos(k * x) * np.sin(k * y)
+    velocity = np.broadcast_to(velocity, (n, n, nz, 3)).copy()
+
+    ux, uy = velocity[..., 0], velocity[..., 1]
+    dux_dx = amplitude * k * k * np.cos(k * x) * np.cos(k * y)
+    dux_dy = -amplitude * k * k * np.sin(k * x) * np.sin(k * y)
+    duy_dx = amplitude * k * k * np.sin(k * x) * np.sin(k * y)
+    duy_dy = -amplitude * k * k * np.cos(k * x) * np.cos(k * y)
+
+    force = np.zeros_like(velocity)
+    # F = (u . grad)u - nu lap(u), with lap(u) = -2 k^2 u for this mode.
+    force[..., 0] = ux * dux_dx + uy * dux_dy + 2.0 * nu * k * k * ux
+    force[..., 1] = ux * duy_dx + uy * duy_dy + 2.0 * nu * k * k * uy
+    return velocity, force
+

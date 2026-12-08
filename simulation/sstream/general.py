@@ -38,11 +38,13 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
 from . import fields
 from .dye import DyeField
+from .envelope import EnvelopeError, default_envelope, frontal_blockage, streamwise_clearances
 from .flowframe import FlowFrame, parse_flow_axis
 from .lattice import CS2, TAU_MIN, LatticeUnits
 from .lbm import LbmSolver
@@ -90,6 +92,11 @@ class GeneralPlan:
     initial_velocity: tuple[float, float, float] | None = None
     # Optional override; normally the inlet/outlet (or body force) decides.
     flow_axis: int | str | None = None
+    # When True, refuse a run whose *configuration* is past a hard envelope
+    # limit (unstable/incompressible-violating Mach, invalid tau, an
+    # under-resolved body, ...).  By default the run proceeds and the result is
+    # marked ``downgraded``/``invalid`` instead of being thrown away.
+    enforce_envelope: bool = False
 
     def __post_init__(self) -> None:
         if self.steps < 1:
@@ -153,6 +160,17 @@ class GeneralResult:
     fx_trace: np.ndarray = field(default_factory=lambda: np.array([]))
     fy_trace: np.ndarray = field(default_factory=lambda: np.array([]))
     fz_trace: np.ndarray = field(default_factory=lambda: np.array([]))
+    # Largest fraction of a cross-section blocked by the body.  ``blockage``
+    # above is the volume fraction; this is the external-aerodynamics value.
+    frontal_blockage: float = 0.0
+    # Machine-readable validity envelope: level, findings, and the values that
+    # produced them.  See :mod:`sstream.envelope`.
+    envelope: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def validity(self) -> str:
+        """``"valid"``, ``"downgraded"``, or ``"invalid"``."""
+        return str(self.envelope.get("validity", "valid"))
 
     @property
     def shape(self) -> tuple[int, int, int]:
@@ -277,6 +295,35 @@ def run_general(
     else:
         solid = solid_mask(domain.solid, box)
 
+    # --- validity envelope: the configuration half ------------------------
+    # These values are known before a single step, so a bad setup can be
+    # refused (``enforce_envelope=True``) or flagged while it runs.  The
+    # measured half (density variation, peak speed) is added after the solve.
+    envelope = default_envelope()
+    cells_per_reference = (
+        fluid.reference_length / dx if fluid.reference_length > 0.0 and dx > 0.0 else 0.0
+    )
+    frontal = frontal_blockage(solid, frame.axis)
+    clearances = streamwise_clearances(
+        solid, frame.axis, frame.direction, cells_per_reference
+    )
+    config_values: dict[str, float] = {
+        "lattice_mach": plan.u_lattice / float(np.sqrt(CS2)),
+        "tau_min": tau_eff,
+        "tau_max": tau_eff,
+        "cells_per_reference_length": cells_per_reference,
+        "blockage": frontal,
+        "reynolds": float(fluid.reynolds),
+        "smagorinsky": float(plan.smagorinsky),
+    }
+    if clearances is not None:
+        config_values["upstream_lengths"], config_values["downstream_lengths"] = clearances
+    envelope_findings = envelope.check(config_values)
+    preflight_errors = [finding for finding in envelope_findings if finding.level == "error"]
+    if preflight_errors and plan.enforce_envelope:
+        detail = "; ".join(finding.message for finding in preflight_errors)
+        raise EnvelopeError(f"run refused by the validity envelope: {detail}")
+
     solver = LbmSolver(config, solid)
     # Start from a uniform stream when an inlet prescribes one; starting from
     # rest wastes the first flow-through and biases early force samples.
@@ -396,6 +443,18 @@ def run_general(
 
     velocity_lattice = solver.velocity()
     density_lattice = solver.density()
+    # --- validity envelope: the measured half -----------------------------
+    # The cached rho/u fields are stale at imposed inlet/outlet cells (the BC
+    # kernel rewrites f after the macro pass), so the envelope reads the
+    # moments rebuilt from the populations over fluid cells instead.
+    measured_values: dict[str, float] = {
+        "density_variation": solver.fluid_density_variation(),
+        "max_lattice_speed": solver.fluid_peak_speed(),
+    }
+    envelope_findings += envelope.check(measured_values)
+    envelope_values = {**config_values, **measured_values}
+    envelope_level = envelope.worst_level(envelope_values)
+    validity = {"ok": "valid", "warning": "downgraded", "error": "invalid"}[envelope_level]
     # Export and report physical fields in SI; the curl uses physical velocity
     # and metre spacing, so it comes out in 1/s (no lattice/metre mixing).
     velocity = np.asarray(converter.velocity(velocity_lattice), dtype=np.float32)
@@ -469,10 +528,11 @@ def run_general(
     domain_volume = float(np.prod(shape)) * dx**3
     blockage = solid_volume / domain_volume if domain_volume > 0 else 0.0
 
-    # Warnings
-    warnings: list[str] = []
-    if blockage > 0.10:
-        warnings.append(f"The solid blocks {blockage:.0%} of the domain volume.")
+    # Warnings: every envelope violation is surfaced verbatim.  Refusals are
+    # handled before the run; here a warning downgrades the result instead.
+    warnings: list[str] = [
+        finding.message for finding in envelope_findings if finding.level != "ok"
+    ]
     if abs(units.tau - TAU_MIN) < 1e-3:
         warnings.append("The eddy-viscosity floor is active; treat Cd as a relative LES value.")
     if plan.convergence_tol is not None:
@@ -543,6 +603,14 @@ def run_general(
         fx_trace=forces_arr[:, 0] if forces_arr.size else np.array([]),
         fy_trace=forces_arr[:, 1] if forces_arr.size else np.array([]),
         fz_trace=forces_arr[:, 2] if forces_arr.size else np.array([]),
+        frontal_blockage=float(frontal),
+        envelope={
+            "level": envelope_level,
+            "validity": validity,
+            "source": envelope.source,
+            "values": envelope_values,
+            "findings": [finding.to_dict() for finding in envelope_findings],
+        },
     )
 
 

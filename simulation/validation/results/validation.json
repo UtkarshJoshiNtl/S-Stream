@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-08T14:50:48.561466+00:00",
+  "generated_utc": "2026-12-08T18:01:00.721296+00:00",
   "provenance": {
     "schema_version": 1,
     "package": {
@@ -8,7 +8,7 @@
       "version": "0.1.0"
     },
     "git": {
-      "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
+      "commit": "3c94137008a6ee4d934f460e2fbfb86405aa1b1a",
       "branch": "beta",
       "dirty": true
     },
@@ -34,7 +34,7 @@
     ],
     "seed": null,
     "config_sha256": "f25a81c30b6fdfd8ae4ed301d7ef71f7686a082fbdb7661d57c68e352aaa1b84",
-    "created_utc": "2026-12-08T14:50:48.561206+00:00"
+    "created_utc": "2026-12-08T18:01:00.721115+00:00"
   },
   "summary": {
     "total": 8,
@@ -49,7 +49,7 @@
       "reference_source": "Plane Couette linear profile with half-way bounce-back; White, Viscous Fluid Flow, 3rd ed., Section 3-2",
       "tolerance_id": "couette",
       "status": "pass",
-      "elapsed_s": 2.559949340999083,
+      "elapsed_s": 2.783178180001414,
       "work_units": 20480000,
       "error": null,
       "quantities": {
@@ -80,7 +80,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
+            "commit": "3c94137008a6ee4d934f460e2fbfb86405aa1b1a",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -102,7 +102,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
+            "commit": "3c94137008a6ee4d934f460e2fbfb86405aa1b1a",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -117,7 +117,7 @@
       "reference_source": "Plane Poiseuille solution with half-way bounce-back; White, Viscous Fluid Flow, 3rd ed.",
       "tolerance_id": "poiseuille",
       "status": "pass",
-      "elapsed_s": 1.1884674670000095,
+      "elapsed_s": 0.8494475340012286,
       "work_units": 3840000,
       "error": null,
       "quantities": {
@@ -153,7 +153,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
+            "commit": "3c94137008a6ee4d934f460e2fbfb86405aa1b1a",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -175,7 +175,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
+            "commit": "3c94137008a6ee4d934f460e2fbfb86405aa1b1a",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -197,7 +197,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
+            "commit": "3c94137008a6ee4d934f460e2fbfb86405aa1b1a",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -212,7 +212,7 @@
       "reference_source": "Taylor & Green (1937), Proc. R. Soc. Lond. A 158, 499-521",
       "tolerance_id": "taylor_green",
       "status": "pass",
-      "elapsed_s": 0.07641309500104398,
+      "elapsed_s": 0.06775246400138712,
       "work_units": 8192000,
       "error": null,
       "quantities": {
@@ -243,7 +243,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
+            "commit": "3c94137008a6ee4d934f460e2fbfb86405aa1b1a",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -265,7 +265,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
+            "commit": "3c94137008a6ee4d934f460e2fbfb86405aa1b1a",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -280,7 +280,7 @@
       "reference_source": "Ghia, Ghia & Shin (1982), J. Comput. Phys. 48, 387-411, Tables I-II, Re=100",
       "tolerance_id": "cavity_ghia_100",
       "status": "pass",
-      "elapsed_s": 34.377865342001314,
+      "elapsed_s": 28.483165089000977,
       "work_units": 5242880000,
       "error": null,
       "quantities": {
@@ -311,7 +311,7 @@
           "tier": "B",
           "provenance": {
             "schema_version": 1,
-            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
+            "commit": "3c94137008a6ee4d934f460e2fbfb86405aa1b1a",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -333,7 +333,7 @@
           "tier": "B",
           "provenance": {
             "schema_version": 1,
-            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
+            "commit": "3c94137008a6ee4d934f460e2fbfb86405aa1b1a",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -348,12 +348,12 @@
       "reference_source": "Williamson (1996), Annu. Rev. Fluid Mech. 28, 477-539; unconfined-cylinder Re=100 reference with finite-blockage note",
       "tolerance_id": "cylinder_re100",
       "status": "pass",
-      "elapsed_s": 186.4245491169986,
+      "elapsed_s": 157.36224348000178,
       "work_units": 32400000000,
       "error": null,
       "quantities": {
         "cd": {
-          "value": 1.5663500847545568,
+          "value": 1.5663490770081279,
           "unit": "1",
           "uncertainty": 0.05
         },
@@ -368,7 +368,7 @@
           "uncertainty": 0.0
         },
         "reynolds_effective": {
-          "value": 99.60709847489964,
+          "value": 99.60712609103564,
           "unit": "1",
           "uncertainty": 0.0
         },
@@ -382,14 +382,14 @@
         {
           "case": "cylinder_re100",
           "quantity": "cd",
-          "value": 1.5663500847545568,
+          "value": 1.5663490770081279,
           "reference": 1.33,
           "uncertainty": 0.05,
           "tolerance": {
             "relative": 0.2,
             "absolute": 0.0
           },
-          "relative_error": 0.17770683064252388,
+          "relative_error": 0.17770607293844193,
           "passed": true,
           "tier": "B",
           "provenance": {
@@ -411,7 +411,7 @@
           "tier": "A",
           "provenance": {
             "schema_version": 1,
-            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
+            "commit": "3c94137008a6ee4d934f460e2fbfb86405aa1b1a",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",
@@ -443,12 +443,12 @@
       "reference_source": "Stokes (1851); unconfined Cd = 24/Re with documented confinement correction for a finite-height channel",
       "tolerance_id": "stokes_sphere",
       "status": "pass",
-      "elapsed_s": 81.61649716600004,
+      "elapsed_s": 76.49329286600187,
       "work_units": 15728640000,
       "error": null,
       "quantities": {
         "cd_measured": {
-          "value": 65.12000775818822,
+          "value": 65.1199840422536,
           "unit": "1",
           "uncertainty": 0.0
         },
@@ -468,7 +468,7 @@
           "uncertainty": 0.0
         },
         "drag_coefficient_error": {
-          "value": 0.11038240767502415,
+          "value": 0.11038273166320198,
           "unit": "1",
           "uncertainty": 0.0
         }
@@ -477,18 +477,18 @@
         {
           "case": "stokes_sphere",
           "quantity": "drag_coefficient_error",
-          "value": 0.11038240767502415,
+          "value": 0.11038273166320198,
           "reference": 0.0,
           "uncertainty": 0.0,
           "tolerance": {
             "relative": 0.0,
             "absolute": 0.2
           },
-          "relative_error": 0.11038240767502415,
+          "relative_error": 0.11038273166320198,
           "passed": true,
           "tier": "C",
           "provenance": {
-            "cd_measured": 65.12000775818822,
+            "cd_measured": 65.1199840422536,
             "cd_unconfined": 48.0,
             "cd_corrected": 73.19999999999999,
             "confinement_factor": 1.525
@@ -502,7 +502,7 @@
       "reference_source": "Fadl et al. (2009); diodicity D = \u0394P_rev/\u0394P_fwd at Q=const; Tier D: qualitative geometry comparison, no exact reference tolerance.",
       "tolerance_id": "tesla_valve",
       "status": "pass",
-      "elapsed_s": 55.860938654001075,
+      "elapsed_s": 57.63884305800093,
       "work_units": 245760000,
       "error": null,
       "quantities": {
@@ -565,7 +565,7 @@
       "reference_source": "Kozeny-Carman correlation for packed beds of spheres; superficial velocity required for k = U * nu * L / dp",
       "tolerance_id": "porous_kozeny",
       "status": "pass",
-      "elapsed_s": 30.409820919001504,
+      "elapsed_s": 29.83188323399736,
       "work_units": 4423680000,
       "error": null,
       "quantities": {
@@ -596,7 +596,7 @@
           "tier": "B",
           "provenance": {
             "schema_version": 1,
-            "commit": "a8248858e6f95142b9ba70952b323befcb3d8f75",
+            "commit": "3c94137008a6ee4d934f460e2fbfb86405aa1b1a",
             "package_version": "0.1.0",
             "warp_version": "1.20.0",
             "device": "cuda",

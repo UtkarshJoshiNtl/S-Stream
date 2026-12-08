@@ -1,13 +1,13 @@
 # Validation report
 
 > **Generated file — do not edit by hand.**
-> Generated from `validation/results/validation.json` at 2026-12-08T14:50:48.561466+00:00.
+> Generated from `validation/results/validation.json` at 2026-12-08T18:01:00.721296+00:00.
 > Overall status: **PASS** (8/8 cases passed).
 
 ## Provenance
 
 - Package: `sstream-studio 0.1.0`
-- Commit: `a8248858e6f95142b9ba70952b323befcb3d8f75`
+- Commit: `3c94137008a6ee4d934f460e2fbfb86405aa1b1a`
 - Branch: `beta`
 - Warp: `1.20.0` (CUDA toolkit `13.4`)
 - Device: `['cpu', 'cuda']`
@@ -16,14 +16,14 @@
 
 | Case | Category | Status | Assertions | Work units | Elapsed (s) |
 |---|---|---|---:|---:|---:|
-| couette | exact-solution | **PASS** | 2 | 20480000 | 2.56 |
-| poiseuille | exact-solution | **PASS** | 3 | 3840000 | 1.19 |
-| taylor_green | exact-solution | **PASS** | 2 | 8192000 | 0.08 |
-| cavity_ghia_100 | literature-benchmark | **PASS** | 2 | 5242880000 | 34.38 |
-| cylinder_re100 | literature-benchmark | **PASS** | 3 | 32400000000 | 186.42 |
-| stokes_sphere | exact-solution | **PASS** | 1 | 15728640000 | 81.62 |
-| tesla_valve | experimental | **PASS** | 1 | 245760000 | 55.86 |
-| porous_kozeny | experimental | **PASS** | 1 | 4423680000 | 30.41 |
+| couette | exact-solution | **PASS** | 2 | 20480000 | 2.78 |
+| poiseuille | exact-solution | **PASS** | 3 | 3840000 | 0.85 |
+| taylor_green | exact-solution | **PASS** | 2 | 8192000 | 0.07 |
+| cavity_ghia_100 | literature-benchmark | **PASS** | 2 | 5242880000 | 28.48 |
+| cylinder_re100 | literature-benchmark | **PASS** | 3 | 32400000000 | 157.36 |
+| stokes_sphere | exact-solution | **PASS** | 1 | 15728640000 | 76.49 |
+| tesla_valve | experimental | **PASS** | 1 | 245760000 | 57.64 |
+| porous_kozeny | experimental | **PASS** | 1 | 4423680000 | 29.83 |
 
 ## Assertions
 
@@ -38,10 +38,10 @@
 | taylor_green | divergence_rms | 5.096153e-07 | 0.000000 | 0.000% | 0.0% + 0.001 abs | 0 | A | PASS |
 | cavity_ghia_100 | centerline_u_error | 0.025711 | 0.000000 | 2.571% | 0.0% + 0.05 abs | 0.00703764 | B | PASS |
 | cavity_ghia_100 | centerline_v_error | 0.010736 | 0.000000 | 1.074% | 0.0% + 0.05 abs | 0.00572076 | B | PASS |
-| cylinder_re100 | cd | 1.566350 | 1.330000 | 17.771% | 20.0% | 0.05 | B | PASS |
+| cylinder_re100 | cd | 1.566349 | 1.330000 | 17.771% | 20.0% | 0.05 | B | PASS |
 | cylinder_re100 | reynolds | 100.000000 | 100.000000 | 0.000% | 2.0% | 0 | A | PASS |
 | cylinder_re100 | strouhal | 0.170000 | 0.165000 | 3.030% | 10.0% | 0.01 | B | PASS |
-| stokes_sphere | drag_coefficient_error | 0.110382 | 0.000000 | 11.038% | 0.0% + 0.2 abs | 0 | C | PASS |
+| stokes_sphere | drag_coefficient_error | 0.110383 | 0.000000 | 11.038% | 0.0% + 0.2 abs | 0 | C | PASS |
 | tesla_valve | diodicity_error | 0.000000 | 0.000000 | 0.000% | 0.0% + 0.1 abs | 0 | D | PASS |
 | porous_kozeny | permeability_ratio_error | -0.039334 | 0.000000 | 3.933% | 0.0% + 0.1 abs | 0 | B | PASS |
 
