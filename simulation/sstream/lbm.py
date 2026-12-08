@@ -197,6 +197,11 @@ class LbmConfig:
     # ~0.0012), which swamps Cl/Cz.  The net drag of a closed body is
     # unchanged to floating-point precision.
     gauge_pressure: bool = True
+    # Refuse (default) a solid mask that sits on an inlet or outlet plane.
+    # A body crossing the inflow/outflow plane is almost always a modelling
+    # error: the boundary condition overwrites the cells and the reported
+    # force is meaningless.  Set True only for a deliberate, documented case.
+    allow_solid_on_boundary: bool = False
     device: str | None = None
     # CUDA block dimension for the step kernel.  None uses Warp's default (256).
     # Benchmarking shows 256 is optimal for this kernel on RTX 2050.
@@ -338,7 +343,9 @@ def _bc_kernel(
     nz: int,
     face_axis: int,
     face_side: int,
+    face_index: int,
     bc_kind: int,
+    face_role: wp.array1d(dtype=wp.int32),
     iux: float,
     iuy: float,
     iuz: float,
@@ -353,6 +360,13 @@ def _bc_kernel(
     equilibrium at rho=1 with the inward neighbour's velocity
     (fixed-density).  Because each face is handled independently, any
     combination of inlets and outlets on different faces is possible.
+
+    Edge/corner precedence is explicit and deterministic: a **wall wins over
+    an inlet/outlet**, and among two non-wall BC faces sharing an edge the
+    face earliest in ``WALL_FACES`` order wins.  A cell on a higher-priority
+    face is left as the streaming kernel produced it.  Faces on a periodic
+    axis are inactive (role 0) and never take part in precedence: the seam
+    cell is an ordinary fluid cell on both sides.
     """
     i, j = wp.tid()
     # Face cell (cx,cy,cz) and inward/upstream neighbour (ox,oy,oz).
@@ -380,6 +394,35 @@ def _bc_kernel(
 
     if solid[cx, cy, cz] != wp.uint8(0):
         return
+
+    # --- edge/corner precedence -------------------------------------------
+    # Walk the other five faces.  If this cell also lies on a wall face the
+    # wall wins; if it lies on an earlier non-wall BC face that face wins.
+    # Periodic-axis faces have role 0 and are ignored.
+    for other in range(6):
+        if other == face_index:
+            continue
+        role = face_role[other]
+        if role == 0:
+            continue
+        on_other = 0
+        if other == 0:
+            on_other = 1 if cx == 0 else 0
+        elif other == 1:
+            on_other = 1 if cx == nx - 1 else 0
+        elif other == 2:
+            on_other = 1 if cy == 0 else 0
+        elif other == 3:
+            on_other = 1 if cy == ny - 1 else 0
+        elif other == 4:
+            on_other = 1 if cz == 0 else 0
+        else:
+            on_other = 1 if cz == nz - 1 else 0
+        if on_other == 1:
+            if role == 1:
+                return
+            if other < face_index:
+                return
 
     if bc_kind == BC_INLET:
         speed2 = iux * iux + iuy * iuy + iuz * iuz
@@ -799,9 +842,28 @@ class LbmSolver:
             if bc.kind == BC_WALL_MOVING:
                 wall_vel[FACE_INDEX[face]] = bc.velocity
         self._wall_velocities = wp.array(wall_vel, dtype=wp.vec3, device=self.device)
+        # Per-face role for edge/corner precedence in the BC kernel:
+        #   0 = inactive (axis is periodic; the seam is not a boundary),
+        #   1 = wall (wins over any inlet/outlet on a shared edge),
+        #   2 = inlet/outlet (earliest in WALL_FACES order wins an edge).
+        face_role = np.zeros(6, dtype=np.int32)
+        for face in WALL_FACES:
+            if config.periodic[FACE_AXIS[face]]:
+                face_role[FACE_INDEX[face]] = 0
+            elif config._face_bcs[face].kind <= BC_WALL_MOVING:
+                face_role[FACE_INDEX[face]] = 1
+            else:
+                face_role[FACE_INDEX[face]] = 2
+        self._face_role = wp.array(face_role, dtype=wp.int32, device=self.device)
         self.solid = wp.array(mask, dtype=wp.uint8, device=self.device)
         self._solid_cells = int(mask.sum())
         self._fluid = mask == 0
+
+        # Refuse solids that touch an inlet/outlet plane unless the caller
+        # opted in.  The BC kernel overwrites those cells, so any body force
+        # measured there would be fictitious.
+        if not config.allow_solid_on_boundary:
+            self._reject_solids_on_io(mask)
 
         # The per-cell force is nonzero only in fluid cells adjacent to a
         # solid, so the reduction can launch over the solid bounding box
@@ -842,6 +904,61 @@ class LbmSolver:
             c[axis] = -c[axis]
             mapped.append(by_direction[tuple(c)])
         return wp.array(np.asarray(mapped, dtype=np.int32), dtype=wp.int32, device=self.device)
+
+    def _reject_solids_on_io(self, mask: np.ndarray) -> None:
+        """Raise if a body floating in the cross-section touches an I/O plane.
+
+        Channel side walls (and periodic-seam solids) legitimately meet the
+        inlet/outlet planes: they touch the edge of the plane's cross-section.
+        The dangerous case is a *body* in the stream that is clipped by the
+        plane.  We distinguish them by connectivity: solid cells on the plane
+        that are connected to the plane's perimeter through solid cells are
+        walls; any solid island not connected to the perimeter is a clipped
+        body and is rejected.
+        """
+        offenders: list[str] = []
+        for face in WALL_FACES:
+            bc = self.config._face_bcs[face]
+            if bc.kind < BC_INLET:
+                continue  # a wall face is allowed to carry solid cells
+            axis = FACE_AXIS[face]
+            side = FACE_SIDE[face]
+            plane_index = 0 if side == 0 else self.config.shape[axis] - 1
+            plane = np.take(mask.astype(bool), plane_index, axis=axis)
+            if self._has_interior_solid_island(plane):
+                offenders.append(face)
+        if offenders:
+            raise ValueError(
+                "solid mask has a body floating in the cross-section on "
+                f"inlet/outlet face(s) {', '.join(offenders)}; the boundary "
+                "condition overwrites those cells and any measured force would "
+                "be fictitious. Move the body inboard or set "
+                "allow_solid_on_boundary=True if this is deliberate."
+            )
+
+    @staticmethod
+    def _has_interior_solid_island(plane: np.ndarray) -> bool:
+        """True if a 2-D solid mask has solid not connected to its perimeter."""
+        if plane.ndim != 2 or not plane.any():
+            return False
+        reachable = np.zeros_like(plane, dtype=bool)
+        # Seed from every edge that carries solid.
+        reachable[0, :] = plane[0, :]
+        reachable[-1, :] = plane[-1, :]
+        reachable[:, 0] = plane[:, 0]
+        reachable[:, -1] = plane[:, -1]
+        # Flood through solid cells until the reachable set stops growing.
+        while True:
+            grown = reachable.copy()
+            grown[1:, :] |= reachable[:-1, :]
+            grown[:-1, :] |= reachable[1:, :]
+            grown[:, 1:] |= reachable[:, :-1]
+            grown[:, :-1] |= reachable[:, 1:]
+            grown &= plane
+            if np.array_equal(grown, reachable):
+                break
+            reachable = grown
+        return bool((plane & ~reachable).any())
 
     # -- state -------------------------------------------------------------
     @property
@@ -935,7 +1052,9 @@ class LbmSolver:
                         nz,
                         axis,
                         side,
+                        FACE_INDEX[face],
                         bc.kind,
+                        self._face_role,
                         iux,
                         iuy,
                         iuz,
@@ -1021,6 +1140,22 @@ class LbmSolver:
                 device=self.device,
             )
         return self._force_total.numpy().astype(np.float64)
+
+    def total_wall_force_exact(self) -> np.ndarray:
+        """Deterministic float64 drag: host reduction of the per-cell force.
+
+        :meth:`total_wall_force` uses a GPU atomic reduction, whose summation
+        order (and therefore the last bits of the result) can vary run to run.
+        This path copies the per-cell force once and sums it in a fixed order
+        in float64, so repeated calls are bit-identical.  Use it when a force
+        value must be reproducible; use the atomic path when throughput
+        matters more than the last few bits.
+        """
+        force = self.force.numpy()
+        if self._force_box is not None:
+            ox, oy, oz, dx, dy, dz = self._force_box
+            force = force[ox : ox + dx, oy : oy + dy, oz : oz + dz]
+        return force.sum(axis=(0, 1, 2), dtype=np.float64)
 
     def plane_speed(self, x: int) -> float:
         """Mean streamwise velocity over a y-z plane (x flow convention).
@@ -1115,9 +1250,29 @@ class LbmSolver:
         return out
 
     def total_mass(self) -> float:
-        """Sum of density over fluid cells; a conservation check."""
-        density = self.rho.numpy()
+        """Sum of density over fluid cells, rebuilt from the populations.
+
+        Collision and periodic streaming conserve mass exactly (up to
+        floating point), so this is the quantity to watch for a leak.  It is
+        rebuilt from ``f`` rather than the cached macro field so it reflects
+        the state after the last step, including any boundary writes.
+        """
+        density = self.f.numpy().sum(axis=0)
         return float(density[self._fluid].sum(dtype=np.float64))
+
+    def total_momentum(self) -> np.ndarray:
+        """Total momentum ``sum f_i c_i`` over fluid cells, as a float64 3-vector.
+
+        This is the discrete momentum the collision operator conserves.  In a
+        closed (all-periodic) domain with no forcing it is constant to
+        floating-point precision; in a forced channel its steady value records
+        the balance between the injected momentum and the wall drag.
+        """
+        populations = self.f.numpy().astype(np.float64)
+        momentum_density = np.tensordot(
+            DIRECTIONS.astype(np.float64), populations, axes=([0], [0])
+        )
+        return momentum_density[:, self._fluid].sum(axis=1, dtype=np.float64)
 
     def max_speed(self) -> float:
         values = self.u.numpy()
