@@ -72,7 +72,6 @@ def mms_error(
         LbmConfig(
             shape=(n, n, nz),
             tau=tau,
-            smagorinsky=0.0,
             periodic=(True, True, True),
             body_force_field=force,
             device=device,

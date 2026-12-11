@@ -36,7 +36,6 @@ INSIDE = {
     "upstream_lengths": 4.0,
     "downstream_lengths": 8.0,
     "reynolds": 100.0,
-    "smagorinsky": 0.0,
 }
 
 
@@ -88,14 +87,6 @@ def test_exact_valid_limit_is_inside() -> None:
     levels = _levels(default_envelope().check(values))
     assert levels["lattice_mach"] == "ok"
     assert levels["cells_per_reference_length"] == "ok"
-
-
-def test_metrics_without_a_hard_limit_can_only_warn() -> None:
-    # Smagorinsky has valid=0 and no hard limit; any positive value warns.
-    values = dict(INSIDE, smagorinsky=0.05)
-    findings = default_envelope().check(values)
-    assert _levels(findings)["smagorinsky"] == "warning"
-    assert not default_envelope().errors(values)
 
 
 def test_missing_values_are_skipped_so_preflight_and_report_can_split() -> None:
@@ -284,35 +275,4 @@ def test_under_resolved_body_is_downgraded_or_refused(monkeypatch) -> None:
     result = run_general(downgraded)
     assert result.validity == "invalid"
     assert any("reference length" in warning for warning in result.warnings)
-
-
-def test_smagorinsky_is_off_by_default_and_never_validated() -> None:
-    from sstream.general import GeneralPlan
-
-    assert GeneralPlan.__dataclass_fields__["smagorinsky"].default == 0.0
-    metric = default_envelope().metrics["smagorinsky"]
-    assert metric.valid == 0.0
-    assert metric.hard is None  # can only warn; never a hard refusal by itself
-
-
-def test_a_smagorinsky_run_is_downgraded(monkeypatch) -> None:
-    from sstream import general
-    from sstream.general import GeneralPlan, run_general
-
-    monkeypatch.setattr(general, "MIN_FLOW_THROUGHS", 0.0)
-    domain, fluid = _tiny_domain(reference_length=0.02)
-    plan = GeneralPlan(
-        domain=domain,
-        fluid=fluid,
-        steps=20,
-        u_lattice=0.05,
-        tau=0.65,
-        smagorinsky=0.05,
-        dye=False,
-        device="cpu",
-    )
-    result = run_general(plan)
-    assert result.validity == "downgraded"
-    assert any("Smagorinsky" in warning for warning in result.warnings)
-    assert result.envelope["values"]["smagorinsky"] == pytest.approx(0.05)
 

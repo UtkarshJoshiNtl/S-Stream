@@ -27,12 +27,11 @@ CS2 = 1.0 / 3.0
 TAU_MIN = 0.5001
 
 # Visualisation mode pins the relaxation time into this band and fixes
-# u_lattice and the Smagorinsky coefficient, so the run is stable and the
-# wake is lively regardless of the physical viscosity.
+# u_lattice, so the run is stable and the wake is lively regardless of the
+# physical viscosity.
 VISUAL_TAU_MIN = 0.505
 VISUAL_TAU_MAX = 0.52
 VISUAL_U_LATTICE = 0.06
-VISUAL_SMAGORINSKY = 0.12
 
 
 def clamp_visual_tau(tau: float) -> float:
@@ -88,7 +87,6 @@ class LatticeUnits:
     dt: float
     u_lattice: float
     tau: float
-    smagorinsky: float = 0.0
     viscosity_clamped: bool = False
 
     @property
@@ -115,7 +113,6 @@ class LatticeUnits:
         kinematic_viscosity: float,
         dx: float,
         u_lattice: float = 0.05,
-        smagorinsky: float = 0.0,
         min_tau: float = 0.0,
     ) -> LatticeUnits:
         """Convert SI values to lattice units.
@@ -144,6 +141,5 @@ class LatticeUnits:
             dt=dt,
             u_lattice=u_lattice,
             tau=max(tau, floor),
-            smagorinsky=smagorinsky,
             viscosity_clamped=clamped,
         )

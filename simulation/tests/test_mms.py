@@ -64,7 +64,6 @@ def _l2_error(n: int) -> float:
         LbmConfig(
             shape=(n, n, _NZ),
             tau=_TAU,
-            smagorinsky=0.0,
             periodic=(True, True, True),
             body_force_field=force,
             device=DEVICE,

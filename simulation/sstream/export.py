@@ -203,7 +203,6 @@ def export_result(result: GeneralResult, output_dir: Path) -> dict[str, Path]:
             "u_lattice": result.units.u_lattice,
             "tau": result.units.tau,
             "nu_lattice": result.units.nu_lattice,
-            "smagorinsky": result.units.smagorinsky,
             # Scale factors: physical = lattice * scale.
             "scales": converter.summarize(),
             "fields": {

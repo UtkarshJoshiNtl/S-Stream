@@ -85,7 +85,6 @@ def test_rotated_sphere_case_has_the_same_drag() -> None:
             steps=1000,
             u_lattice=u_lattice,
             tau=tau,
-            smagorinsky=0.0,
             dye=False,
         )
         return run_general(plan)

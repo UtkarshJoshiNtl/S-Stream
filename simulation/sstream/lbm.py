@@ -1,7 +1,7 @@
 """D3Q19 lattice-Boltzmann solver (structure-of-arrays layout).
 
 One launch per step: pull streaming with half-way bounce-back, then BGK
-collision with a Guo body force and optional Smagorinsky eddy viscosity.
+collision with a Guo body force.
 
 Memory layout
     Populations are stored as ``f[q, x, y, z]`` (SoA).  Warp maps the last
@@ -9,8 +9,8 @@ Memory layout
     (consecutive ``z``) touch consecutive addresses for every population and
     global loads/stores coalesce.  The old ``f[x, y, z, q]`` layout put
     neighbouring threads 76 bytes apart.  The 19 streamed populations are
-    loaded once into a register vector and reused for the moments, the
-    Smagorinsky stress and the collision, instead of re-reading global memory.
+    loaded once into a register vector and reused for the moments and the
+    collision, instead of re-reading global memory.
 
 Boundaries
     ``periodic`` is a per-axis flag.  A non-periodic face that is not the
@@ -180,7 +180,6 @@ class LbmConfig:
 
     shape: tuple[int, int, int]
     tau: float = 0.6
-    smagorinsky: float = 0.0
     body_force: tuple[float, float, float] = (0.0, 0.0, 0.0)
     # Optional spatially varying body force in lattice units, shape
     # (nx, ny, nz, 3).  Mutually exclusive with ``body_force``.  This is the
@@ -219,8 +218,6 @@ class LbmConfig:
             raise ValueError(
                 f"tau must be at least TAU_MIN ({TAU_MIN}) or the scheme is unstable"
             )
-        if self.smagorinsky < 0.0:
-            raise ValueError("smagorinsky cannot be negative")
         if self.inlet_speed < 0.0:
             raise ValueError("inlet_speed cannot be negative")
         if self.moving_wall_speed < 0.0:
@@ -560,7 +557,6 @@ def _step_kernel(
     tau: float,
     cs2: float,
     tau_min: float,
-    smagorinsky: float,
     gx: float,
     gy: float,
     gz: float,
@@ -749,50 +745,6 @@ def _step_kernel(
         c = dirs[i]
         cu_vals[i] = float(c[0]) * ux + float(c[1]) * uy + float(c[2]) * uz
 
-    # --- Smagorinsky eddy viscosity --------------------------------------
-    tau_eff = tau
-    if smagorinsky > 0.0:
-        pxx = float(0.0)
-        pyy = float(0.0)
-        pzz = float(0.0)
-        pxy = float(0.0)
-        pxz = float(0.0)
-        pyz = float(0.0)
-        for i in range(19):
-            c = dirs[i]
-            cu = cu_vals[i]
-            cu_sq = cu * cu
-            w = weights[i] * rho
-            feq = w * (1.0 + cu * inv_cs2 + 0.5 * cu_sq * inv_cs2_sq - 0.5 * speed2 * inv_cs2)
-            ne = fl[i] - feq
-            cx = float(c[0])
-            cy = float(c[1])
-            cz = float(c[2])
-            cxx = cx * cx
-            cyy = cy * cy
-            czz = cz * cz
-            cxy = cx * cy
-            cxz = cx * cz
-            cyz = cy * cz
-            pxx += cxx * ne
-            pyy += cyy * ne
-            pzz += czz * ne
-            pxy += cxy * ne
-            pxz += cxz * ne
-            pyz += cyz * ne
-        pxx2 = pxx * pxx
-        pyy2 = pyy * pyy
-        pzz2 = pzz * pzz
-        pxy2 = pxy * pxy
-        pxz2 = pxz * pxz
-        pyz2 = pyz * pyz
-        pi_norm = wp.sqrt(pxx2 + pyy2 + pzz2 + 2.0 * (pxy2 + pxz2 + pyz2))
-        smag_const = 18.0 * wp.sqrt(2.0) * smagorinsky * smagorinsky
-        disc = tau * tau + smag_const * pi_norm * inv_rho
-        tau_eff = 0.5 * (tau + wp.sqrt(disc))
-        if tau_eff < tau_min:
-            tau_eff = tau_min
-
     # --- Guo-forced BGK collision ----------------------------------------
     # A spatially varying body force (used by the method of manufactured
     # solutions) overrides the uniform one; the scalar path stays allocation-
@@ -810,7 +762,7 @@ def _step_kernel(
     uye = uy + bgy * inv_2rho
     uze = uz + bgz * inv_2rho
     speed2_e = uxe * uxe + uye * uye + uze * uze
-    source_scale = 1.0 - 0.5 / tau_eff
+    source_scale = 1.0 - 0.5 / tau
     half_speed2_e = 0.5 * speed2_e
     for i in range(19):
         c = dirs[i]
@@ -825,7 +777,7 @@ def _step_kernel(
         cu = cu_vals[i]
         cg = cx * bgx + cy * bgy + cz * bgz
         src = source_scale * weights[i] * (((cx - ux) * bgx + (cy - uy) * bgy + (cz - uz) * bgz) * inv_cs2 + cu * cg * inv_cs2_sq)
-        f_out[i, x, y, z] = f - (f - feq) / tau_eff + src
+        f_out[i, x, y, z] = f - (f - feq) / tau + src
 
     rho_field[x, y, z] = rho
     u_field[x, y, z] = wp.vec3(ux, uy, uz)
@@ -1046,7 +998,6 @@ class LbmSolver:
                 cfg.tau,
                 CS2,
                 TAU_MIN,
-                cfg.smagorinsky,
                 gx,
                 gy,
                 gz,
@@ -1163,7 +1114,6 @@ class LbmSolver:
             (
                 self.config.shape,
                 self.config.tau,
-                self.config.smagorinsky,
                 self.config.body_force,
                 self.config.periodic,
                 self.config._wall_codes,

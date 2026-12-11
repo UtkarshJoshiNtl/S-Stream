@@ -21,7 +21,7 @@ from sstream.lbm import (
 DEVICE = pick_device()
 
 
-def channel_solver(ny=20, tau=0.65, target_speed=0.04, smagorinsky=0.0):
+def channel_solver(ny=20, tau=0.65, target_speed=0.04):
     """A wall-bounded channel driven by a body force, periodic along x and z."""
     nx, nz = 4, 4
     solid = np.zeros((nx, ny, nz), dtype=bool)
@@ -33,7 +33,6 @@ def channel_solver(ny=20, tau=0.65, target_speed=0.04, smagorinsky=0.0):
     config = LbmConfig(
         shape=(nx, ny, nz),
         tau=tau,
-        smagorinsky=smagorinsky,
         body_force=(force, 0.0, 0.0),
         periodic=(True, False, True),
         device=DEVICE,
@@ -123,17 +122,6 @@ def test_channel_mass_is_conserved():
     assert drift < 1e-3
 
 
-def test_smagorinsky_stays_finite_and_bounded():
-    solver, _, _, _, _ = channel_solver(ny=20, tau=0.65, smagorinsky=0.1)
-    solver.run(2000)
-    velocity = solver.velocity()
-    density = solver.density()
-    assert np.isfinite(velocity).all()
-    assert np.isfinite(density).all()
-    assert solver.max_speed() < 0.2
-    assert density.min() > 0.5 and density.max() < 1.5
-
-
 def _shear_free_solver(wall_mode):
     """A periodic x/z stream between two y faces, with no solid cells."""
     config = LbmConfig(
@@ -193,7 +181,6 @@ def test_empty_tunnel_is_steady():
     config = LbmConfig(
         shape=shape,
         tau=0.514369,
-        smagorinsky=0.12,
         periodic=(False, False, False),
         inlet_speed=u,
         wall_modes=TUNNEL_WALL_MODES,

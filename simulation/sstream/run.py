@@ -69,7 +69,6 @@ def run(
     *,
     steps: int,
     u_lattice: float = 0.05,
-    smagorinsky: float = 0.0,
     tau: float | None = None,
     min_tau: float = TAU_MIN,
     device: str | None = None,
@@ -94,18 +93,17 @@ def run(
             fluid.kinematic_viscosity,
             dx,
             u_lattice=u_lattice,
-            smagorinsky=smagorinsky,
             min_tau=min_tau,
         )
         tau_eff = units.tau
     else:
         dt = u_lattice * dx / fluid.speed
-        units = LatticeUnits(dx=dx, dt=dt, u_lattice=u_lattice, tau=tau, smagorinsky=smagorinsky)
+        units = LatticeUnits(dx=dx, dt=dt, u_lattice=u_lattice, tau=tau)
         tau_eff = tau
 
     dev = device if device else pick_device()
     config = domain_to_lbm_config(
-        domain, tau=tau_eff, smagorinsky=smagorinsky, device=dev
+        domain, tau=tau_eff, device=dev
     )
 
     warnings: list[str] = []

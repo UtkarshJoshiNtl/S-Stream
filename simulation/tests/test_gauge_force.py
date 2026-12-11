@@ -86,7 +86,6 @@ def _run_sphere(position_z: float, gauge: bool) -> tuple[float, float, float]:
         LbmConfig(
             shape=shape,
             tau=0.6,
-            smagorinsky=0.12,
             periodic=(False, False, False),
             inlet_speed=0.05,
             wall_modes={"x0": "no_slip", "x1": "no_slip", "y0": "no_slip", "y1": "no_slip", "z0": "no_slip", "z1": "no_slip"},

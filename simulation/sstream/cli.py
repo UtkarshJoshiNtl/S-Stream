@@ -65,12 +65,6 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="lattice inlet speed (overrides plan.u_lattice if plan is defined)",
     )
     parser.add_argument(
-        "--smagorinsky",
-        type=float,
-        default=None,
-        help="LES coefficient (overrides plan.smagorinsky if plan is defined)",
-    )
-    parser.add_argument(
         "--out",
         default="results",
         help="output directory (default: ./results)",
@@ -101,14 +95,12 @@ def main(argv: list[str] | None = None) -> int:
         if plan is None:
             steps = args.steps or 5000
             u_lattice = args.u_lattice or 0.05
-            smagorinsky = args.smagorinsky or 0.0
 
             plan = GeneralPlan(
                 domain=domain,
                 fluid=fluid,
                 steps=steps,
                 u_lattice=u_lattice,
-                smagorinsky=smagorinsky,
                 dye=True,
             )
         else:
@@ -117,8 +109,6 @@ def main(argv: list[str] | None = None) -> int:
                 overrides["steps"] = args.steps
             if args.u_lattice is not None:
                 overrides["u_lattice"] = args.u_lattice
-            if args.smagorinsky is not None:
-                overrides["smagorinsky"] = args.smagorinsky
 
             if overrides:
                 plan = replace(plan, **overrides)

@@ -93,10 +93,3 @@ direction = "max"
 valid = 200.0
 unit = "1"
 rationale = "This sandbox is validated at low Re only; laminar/turbulent transition and 3-D wake dynamics are outside its scope.  Values above the limit are not refused, but force coefficients lose their reference value."
-
-[metric.smagorinsky]
-label = "Smagorinsky coefficient"
-direction = "max"
-valid = 0.0
-unit = "1"
-rationale = "Smagorinsky LES is experimental and off by default; no eddy-viscosity run in this project has been benchmarked against a reference."

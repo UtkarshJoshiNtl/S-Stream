@@ -82,7 +82,6 @@ class GeneralPlan:
     fluid: Fluid
     steps: int
     u_lattice: float = 0.05
-    smagorinsky: float = 0.0
     tau: float | None = None
     min_tau: float = TAU_MIN
     dye: bool = True
@@ -343,13 +342,12 @@ def run_general(
             fluid.kinematic_viscosity,
             dx,
             u_lattice=plan.u_lattice,
-            smagorinsky=plan.smagorinsky,
             min_tau=plan.min_tau,
         )
         tau_eff = units.tau
     else:
         dt = plan.u_lattice * dx / fluid.speed
-        units = LatticeUnits(dx=dx, dt=dt, u_lattice=plan.u_lattice, tau=plan.tau, smagorinsky=plan.smagorinsky)
+        units = LatticeUnits(dx=dx, dt=dt, u_lattice=plan.u_lattice, tau=plan.tau)
         tau_eff = plan.tau
 
     # One converter for every SI <-> lattice quantity.
@@ -372,7 +370,7 @@ def run_general(
     # Build solver config from domain
     from .spec import domain_to_lbm_config
     config = domain_to_lbm_config(
-        domain, tau=tau_eff, smagorinsky=plan.smagorinsky, device=plan.device
+        domain, tau=tau_eff, device=plan.device
     )
 
     # Generate solid mask
@@ -400,7 +398,6 @@ def run_general(
         "cells_per_reference_length": cells_per_reference,
         "blockage": frontal,
         "reynolds": float(fluid.reynolds),
-        "smagorinsky": float(plan.smagorinsky),
     }
     if clearances is not None:
         config_values["upstream_lengths"], config_values["downstream_lengths"] = clearances

@@ -350,16 +350,14 @@ def domain_to_lbm_config(
     domain: Domain,
     *,
     tau: float,
-    smagorinsky: float = 0.0,
     device: str | None = None,
     block_dim: int | None = None,
     gauge_pressure: bool = True,
 ) -> LbmConfig:
     """Build an :class:`LbmConfig` from a :class:`Domain`.
 
-    ``tau`` and ``smagorinsky`` come from :class:`LatticeUnits` (see
-    :func:`run`).  Boundary velocities and body forces are already in lattice
-    units.
+    ``tau`` comes from :class:`LatticeUnits` (see :func:`run`).  Boundary
+    velocities and body forces are already in lattice units.
     """
     shape = domain.shape.grid_shape
     boundaries: dict[str, FaceBC] = {}
@@ -374,7 +372,6 @@ def domain_to_lbm_config(
     return LbmConfig(
         shape=shape,
         tau=tau,
-        smagorinsky=smagorinsky,
         body_force=body_force,
         periodic=domain.periodic,
         boundaries=boundaries,
