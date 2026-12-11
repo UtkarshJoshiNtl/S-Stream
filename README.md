@@ -2,11 +2,8 @@
 
 [![CI](https://github.com/UtkarshJoshiNtl/S-Stream/actions/workflows/test.yml/badge.svg)](https://github.com/UtkarshJoshiNtl/S-Stream/actions/workflows/test.yml)
 
-Small D3Q19 lattice-Boltzmann (LBM) solver I built for learning CFD/GPU programming.
-It is written in Python with [NVIDIA Warp](https://nvidia.github.io/warp/) and can run on CUDA or CPU.
-The scope is low-Reynolds-number, laminar flow.
-
-This is a student project, not a production CFD tool.
+Small D3Q19 lattice-Boltzmann (LBM) solver I built. It is written in Python with [NVIDIA Warp](https://nvidia.github.io/warp/) and can run on CUDA or fallback on CPU.
+The scope is low-Reynolds-number.
 
 ## Install
 
@@ -54,6 +51,25 @@ The run exports data files (SI units) that can be opened in ParaView or Python:
 - `frames/` snapshots when `frame_every` is set
 
 `metadata.json` records units, lattice settings, Reynolds/Mach values, and run provenance.
+
+## Visualizing output
+
+The `.npz` files are plain NumPy arrays, so you can plot them with matplotlib or load them in ParaView.
+For the cylinder Re=20 example (`output/cylinder_re20/`), the most useful plots are:
+
+- `force_history.png` (Cd/Cl vs step) — first check: shows convergence and the drag value to compare.
+- `streamlines.png` / `wake_zoom.png` — shows the steady attached recirculation behind the cylinder (expected at Re=20).
+- `cp.png` — pressure coefficient field (stagnation/suction pattern).
+- `fields_overview.png` — speed, vorticity, dye side by side.
+- `centerline_velocity.png` — wake deficit along the centerline.
+
+Example (load a field):
+
+```python
+import numpy as np
+v = np.load("output/cylinder_re20/velocity.npz")["velocity"]  # [nx,ny,nz,3], m/s
+solid = np.load("output/cylinder_re20/solid.npz")["solid"]
+```
 
 ## Validation
 
@@ -103,10 +119,6 @@ MIT. See [LICENSE](LICENSE).
 - Johnson, T. A., & Patel, V. C. (1999). Flow past a sphere up to a Reynolds number of 300. *JFM*, 378, 19–70.
 - Schäfer, M., & Turek, S. (1996). Benchmark computations of laminar flow around a cylinder. *Notes on Numerical Fluid Mechanics*, 52, 547–566.
 - Ghia, U., Ghia, K. N., & Shin, C. T. (1982). High-Re solutions for incompressible flow using the Navier-Stokes equations and a multigrid method. *J. Comput. Phys.*, 48, 387–411.
-
-## About this project
-
-I built this to learn lattice-Boltzmann methods and GPU programming. I used AI coding assistants while working on it, but I checked the physics choices and the validation results myself. If you need a production solver, use an established code.
 
 ## Deferred / TODO
 

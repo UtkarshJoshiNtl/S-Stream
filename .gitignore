@@ -22,8 +22,9 @@ simulation/reports/
 # Diagnostic run data (regenerate locally)
 simulation/scripts/diagnostics/data/
 
-# Dev-only journal, not shipped
-docs/learnings.md
+# Local notes/docs (not shipped)
+docs/
+
 
 # Pickled ReportData for report layout iteration
 *.pkl
