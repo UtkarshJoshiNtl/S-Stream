@@ -1,13 +1,13 @@
 # Examples
 
-These files are specs, not scripts.  Pass one to the CLI:
+These files are specs, not scripts. Pass one to the CLI:
 
 ```sh
-python -m sstream.cli simulation/examples/sphere_in_channel.py --out simulation/output/sphere
+cd simulation
+.venv/bin/python -m sstream.cli examples/sphere_in_channel.py --out ../output/sphere
 ```
 
-- `sphere_in_channel.py` — minimal low-Re sphere case; intended as a smoke
-  run and a starting point, not as a validated benchmark.
+- `sphere_in_channel.py` — small sphere-in-channel smoke run.
+- `cylinder_re20_tritton.py` — cylinder at Re=20 (steady laminar). Includes a real-experiment comparison note (Tritton, 1959) in the file.
 
-The examples are loaded by the public `sstream.cli` entry point.  They must
-not import private modules or reach into solver internals.
+The examples are loaded by `sstream.cli`. They should not import private modules or solver internals.
