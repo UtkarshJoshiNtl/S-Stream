@@ -1,16 +1,31 @@
-# Validation scripts (historical, being rebuilt)
+# Validation
 
-These scripts are the source of the old `VALIDATION.md` table. **They are
-not trustworthy yet.** They do not assert tolerances, do not emit a
-structured result schema, and `run_all.py` historically treated a zero exit
-code as PASS.
+This folder contains the validation harness and cases for S-Stream.
 
-Phase 1 replaces them with a `ValidationCase` harness that:
+## What is here
 
-- asserts a tolerance and records the uncertainty,
-- emits structured JSON,
-- exits nonzero when an assertion fails,
-- generates `VALIDATION.md` from the JSON rather than hand-editing numbers.
+- `cases/` — validation cases (analytic, benchmark, qualitative).
+- `tolerances.toml` / `tolerances.lock` — pre-registered tolerances (lock hash protects accidental edits).
+- `run_all.py` — runs cases, writes JSON, and renders `VALIDATION.md`.
+- `convergence_study.py` — grid-convergence checks.
+- `results/` — committed JSON outputs.
 
-Until that lands, treat every number produced by these files as unverified.
-Do not add new validation cases to this directory without the harness.
+## Run
+
+From `simulation/`:
+
+```sh
+python -m validation.run_all --list
+python -m validation.run_all --quick
+python -m validation.run_all --md ../VALIDATION.md
+```
+
+`--quick` uses smaller runs for a fast check. Full runs are slower and may need a GPU.
+
+## Reading results
+
+- **analytic**: compared to an analytic solution. Strongest evidence.
+- **benchmark**: compared to a literature value or approximate reference. Read the tolerance and notes.
+- **qualitative**: checks expected behavior only. Weak evidence.
+
+A case passes only if it does real work, reports quantities, and meets its registered tolerance.

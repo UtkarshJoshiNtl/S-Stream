@@ -25,7 +25,7 @@ TARGET_SPEED = 0.04
 
 class PoiseuilleCase:
     name = "poiseuille"
-    category = "exact-solution"
+    category = "analytic"
     reference_source = (
         "Plane Poiseuille solution with half-way bounce-back; "
         "White, Viscous Fluid Flow, 3rd ed."
@@ -58,7 +58,6 @@ class PoiseuilleCase:
             LbmConfig(
                 shape=(nx, ny, nz),
                 tau=TAU,
-                smagorinsky=0.0,
                 body_force=(force, 0.0, 0.0),
                 periodic=(True, False, True),
                 device=self.device,

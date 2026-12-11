@@ -45,7 +45,7 @@
   "cases": [
     {
       "name": "couette",
-      "category": "exact-solution",
+      "category": "analytic",
       "reference_source": "Plane Couette linear profile with half-way bounce-back; White, Viscous Fluid Flow, 3rd ed., Section 3-2",
       "tolerance_id": "couette",
       "status": "pass",
@@ -113,7 +113,7 @@
     },
     {
       "name": "poiseuille",
-      "category": "exact-solution",
+      "category": "analytic",
       "reference_source": "Plane Poiseuille solution with half-way bounce-back; White, Viscous Fluid Flow, 3rd ed.",
       "tolerance_id": "poiseuille",
       "status": "pass",
@@ -208,7 +208,7 @@
     },
     {
       "name": "taylor_green",
-      "category": "exact-solution",
+      "category": "analytic",
       "reference_source": "Taylor & Green (1937), Proc. R. Soc. Lond. A 158, 499-521",
       "tolerance_id": "taylor_green",
       "status": "pass",
@@ -276,7 +276,7 @@
     },
     {
       "name": "cavity_ghia_100",
-      "category": "literature-benchmark",
+      "category": "benchmark",
       "reference_source": "Ghia, Ghia & Shin (1982), J. Comput. Phys. 48, 387-411, Tables I-II, Re=100",
       "tolerance_id": "cavity_ghia_100",
       "status": "pass",
@@ -344,7 +344,7 @@
     },
     {
       "name": "cylinder_re100",
-      "category": "literature-benchmark",
+      "category": "benchmark",
       "reference_source": "Williamson (1996), Annu. Rev. Fluid Mech. 28, 477-539; unconfined-cylinder Re=100 reference with finite-blockage note",
       "tolerance_id": "cylinder_re100",
       "status": "pass",
@@ -439,7 +439,7 @@
     },
     {
       "name": "stokes_sphere",
-      "category": "exact-solution",
+      "category": "benchmark",
       "reference_source": "Stokes (1851); unconfined Cd = 24/Re with documented confinement correction for a finite-height channel",
       "tolerance_id": "stokes_sphere",
       "status": "pass",
@@ -498,7 +498,7 @@
     },
     {
       "name": "tesla_valve",
-      "category": "experimental",
+      "category": "qualitative",
       "reference_source": "Fadl et al. (2009); diodicity D = \u0394P_rev/\u0394P_fwd at Q=const; Tier D: qualitative geometry comparison, no exact reference tolerance.",
       "tolerance_id": "tesla_valve",
       "status": "pass",
@@ -561,7 +561,7 @@
     },
     {
       "name": "porous_kozeny",
-      "category": "experimental",
+      "category": "benchmark",
       "reference_source": "Kozeny-Carman correlation for packed beds of spheres; superficial velocity required for k = U * nu * L / dp",
       "tolerance_id": "porous_kozeny",
       "status": "pass",

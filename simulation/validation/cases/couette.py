@@ -20,7 +20,7 @@ WALL_SPEED = 0.05
 
 class CouetteCase:
     name = "couette"
-    category = "exact-solution"
+    category = "analytic"
     reference_source = (
         "Plane Couette linear profile with half-way bounce-back; "
         "White, Viscous Fluid Flow, 3rd ed., Section 3-2"
@@ -49,7 +49,6 @@ class CouetteCase:
             LbmConfig(
                 shape=(nx, ny, nz),
                 tau=TAU,
-                smagorinsky=0.0,
                 periodic=(True, False, True),
                 boundaries={
                     "y0": FaceBC(BC_WALL_NOSLIP),

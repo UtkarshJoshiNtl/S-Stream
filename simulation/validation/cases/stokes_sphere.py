@@ -36,10 +36,10 @@ from ._common import run_steps, work_units
 
 class StokesSphereCase:
     name = "stokes_sphere"
-    category = "exact-solution"
+    category = "benchmark"
     reference_source = (
-        "Stokes (1851); unconfined Cd = 24/Re with documented confinement "
-        "correction for a finite-height channel"
+        "Stokes (1851); unconfined Cd = 24/Re with a first-order confinement "
+        "correction for a finite-height channel (approximate)"
     )
     tolerance_id = "stokes_sphere"
 
@@ -87,7 +87,6 @@ class StokesSphereCase:
             LbmConfig(
                 shape=(nx, ny, nz),
                 tau=tau,
-                smagorinsky=0.0,
                 periodic=(False, True, True),
                 boundaries={
                     "x0": FaceBC(BC_INLET, (u_in, 0.0, 0.0)),

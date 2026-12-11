@@ -59,7 +59,6 @@ def main() -> None:
     cfg = LbmConfig(
         shape=(n, n, n),
         tau=tau,
-        smagorinsky=0.0,
         body_force=(g, 0.0, 0.0),
         periodic=(True, True, True),
         inlet_speed=0.0,

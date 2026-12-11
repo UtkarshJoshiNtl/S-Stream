@@ -80,7 +80,6 @@ def main() -> None:
         fluid=fluid,
         steps=args.steps,
         u_lattice=0.05,
-        smagorinsky=0.0,
         dye=False,
         device=args.device,
     )

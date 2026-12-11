@@ -87,7 +87,6 @@ def _run_direction(solid, nx, ny, nz, u_in, tau, steps, direction, device):
     cfg = LbmConfig(
         shape=(nx, ny, nz),
         tau=tau,
-        smagorinsky=0.0,
         periodic=(False, True, True),
         boundaries=boundaries,
         device=device,
@@ -119,7 +118,7 @@ def _run_direction(solid, nx, ny, nz, u_in, tau, steps, direction, device):
 
 class TeslaValveCase:
     name = "tesla_valve"
-    category = "experimental"
+    category = "qualitative"
     reference_source = (
         "Fadl et al. (2009); diodicity D = ΔP_rev/ΔP_fwd at Q=const; "
         "Tier D: qualitative geometry comparison, no exact reference tolerance."

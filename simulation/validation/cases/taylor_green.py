@@ -80,7 +80,7 @@ def tg_velocity(
 
 class TaylorGreenCase:
     name = "taylor_green"
-    category = "exact-solution"
+    category = "analytic"
     reference_source = (
         "Taylor & Green (1937), Proc. R. Soc. Lond. A 158, 499-521"
     )
@@ -108,7 +108,6 @@ class TaylorGreenCase:
             LbmConfig(
                 shape=(nx, ny, nz),
                 tau=TAU,
-                smagorinsky=0.0,
                 periodic=(True, True, True),
                 device=self.device,
             )

@@ -111,7 +111,7 @@ GHIA_V_RE100 = np.array(
 
 class CavityGhiaCase:
     name = "cavity_ghia_100"
-    category = "literature-benchmark"
+    category = "benchmark"
     reference_source = (
         "Ghia, Ghia & Shin (1982), J. Comput. Phys. 48, 387-411, Tables I-II, Re=100"
     )
@@ -143,7 +143,6 @@ class CavityGhiaCase:
             LbmConfig(
                 shape=(n, n, nz),
                 tau=tau,
-                smagorinsky=0.0,
                 periodic=(False, False, True),
                 boundaries={
                     "y1": FaceBC(BC_WALL_MOVING, (LID_SPEED, 0.0, 0.0)),

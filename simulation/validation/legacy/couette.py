@@ -68,7 +68,6 @@ def main() -> None:
     cfg = LbmConfig(
         shape=(nx, ny, nz),
         tau=tau,
-        smagorinsky=0.0,
         periodic=(True, False, True),
         boundaries={
             "y0": FaceBC(BC_WALL_NOSLIP),

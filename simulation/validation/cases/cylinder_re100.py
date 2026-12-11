@@ -11,7 +11,7 @@ Reference values (unconfined cylinder, Re=100):
     Williamson, C. H. K. (1996). Vortex dynamics in the cylinder wake.
     Annual Review of Fluid Mechanics, 28, 477-539.
 
-This domain has finite blockage (10% by width); tolerances are widened and the
+This domain has finite blockage (~8.3% by width); tolerances are widened and the
 blockage is recorded as uncertainty context rather than hidden.
 """
 
@@ -30,10 +30,10 @@ DIAMETER = 0.01
 
 class CylinderRe100Case:
     name = "cylinder_re100"
-    category = "literature-benchmark"
+    category = "benchmark"
     reference_source = (
         "Williamson (1996), Annu. Rev. Fluid Mech. 28, 477-539; "
-        "unconfined-cylinder Re=100 reference with finite-blockage note"
+        "unconfined-cylinder Re=100 reference; finite blockage noted"
     )
     tolerance_id = "cylinder_re100"
 
@@ -89,7 +89,6 @@ class CylinderRe100Case:
             fluid=fluid,
             steps=steps,
             u_lattice=0.05,
-            smagorinsky=0.0,
             dye=False,
             device=self.device,
         )

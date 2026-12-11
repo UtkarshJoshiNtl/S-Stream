@@ -81,7 +81,6 @@ def main() -> None:
     cfg = LbmConfig(
         shape=(n, n, nz),
         tau=tau,
-        smagorinsky=0.0,
         periodic=(False, False, True),
         boundaries={
             "y1": FaceBC(BC_WALL_MOVING, (u_lid, 0.0, 0.0)),

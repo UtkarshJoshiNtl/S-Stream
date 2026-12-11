@@ -69,7 +69,6 @@ def main() -> None:
     cfg = LbmConfig(
         shape=(nx, ny, nz),
         tau=tau,
-        smagorinsky=0.0,
         periodic=(True, True, True),
         device=device,
     )

@@ -13,9 +13,9 @@ II and III of:
     Navier-Stokes equations and a multigrid method."
     Journal of Computational Physics, 48(3), 387-411.
 
-At Re=400 and Re=1000, the LBM may need the Smagorinsky LES model for
-stability.  This script uses the standard BGK collision (no Smagorinsky)
-and reports whether the solution remains stable.
+At Re=400 and Re=1000, the LBM may need higher resolution for stability.
+This script uses the standard BGK collision and reports whether the
+solution remains stable.
 
 Run from simulation/:
     python3 validation/cavity_ghia_high_re.py --re 400 [--n 128] [--steps 100000]
@@ -69,8 +69,6 @@ def main() -> None:
     ap.add_argument("--nz", type=int, default=4, help="cells across the thin depth")
     ap.add_argument("--steps", type=int, default=100000)
     ap.add_argument("--u", type=float, default=0.05, help="lid speed (lattice units)")
-    ap.add_argument("--smagorinsky", type=float, default=0.0,
-                    help="Smagorinsky constant (0 = no LES model)")
     ap.add_argument("--device", type=str, default=None)
     args = ap.parse_args()
 
@@ -87,18 +85,16 @@ def main() -> None:
     print(f"Re            : {re}")
     print(f"nu_lattice    : {nu_lattice:.5f}")
     print(f"tau           : {tau:.5f}")
-    print(f"smagorinsky   : {args.smagorinsky}")
     print(f"steps         : {args.steps}")
     print(f"device        : {device}")
 
     if tau < 0.51:
         print(f"WARNING: tau={tau:.4f} is very close to 0.5 (stability limit).")
-        print(f"Consider using --smagorinsky 0.1 or higher resolution.")
+        print(f"Consider higher resolution.")
 
     cfg = LbmConfig(
         shape=(n, n, nz),
         tau=tau,
-        smagorinsky=args.smagorinsky,
         periodic=(False, False, True),
         boundaries={
             "y1": FaceBC(BC_WALL_MOVING, (u_lid, 0.0, 0.0)),
@@ -124,7 +120,7 @@ def main() -> None:
             print(f"  step {step}/{args.steps}")
 
     if nan_detected:
-        print("\nSimulation became unstable (NaN). Try higher resolution or Smagorinsky.")
+        print("\nSimulation became unstable (NaN). Try higher resolution.")
         return
 
     u = solver.velocity()

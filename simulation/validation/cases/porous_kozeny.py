@@ -33,7 +33,7 @@ from ._common import run_steps, work_units
 
 class PorousKozenyCase:
     name = "porous_kozeny"
-    category = "experimental"
+    category = "benchmark"
     reference_source = (
         "Kozeny-Carman correlation for packed beds of spheres; "
         "superficial velocity required for k = U * nu * L / dp"
@@ -83,7 +83,6 @@ class PorousKozenyCase:
         cfg = LbmConfig(
             shape=(nx, ny, nz),
             tau=tau,
-            smagorinsky=0.0,
             periodic=(False, True, True),
             boundaries={
                 "x0": FaceBC(BC_INLET, (u_in, 0.0, 0.0)),

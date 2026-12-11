@@ -1,8 +1,13 @@
 # Validation report
 
-> **Generated file — do not edit by hand.**
-> Generated from `validation/results/validation.json` at 2026-12-08T18:01:00.721296+00:00.
-> Overall status: **PASS** (8/8 cases passed).
+> Generated from `simulation/validation/run_all.py`. Numbers below come from the recorded JSON run.
+> Source JSON: `validation/results/validation.json` (2026-12-08T18:01:00.721296+00:00).
+> Status: **PASS** (8/8 cases passed in this run; read category/tier/tolerance).
+
+Read this with the category/tier/tolerance in mind:
+- `analytic`: checked against an analytic solution (strongest).
+- `benchmark`: checked against a literature value or approximate reference (tolerance matters).
+- `qualitative`: checks expected behavior only (weakest).
 
 ## Provenance
 
@@ -16,14 +21,14 @@
 
 | Case | Category | Status | Assertions | Work units | Elapsed (s) |
 |---|---|---|---:|---:|---:|
-| couette | exact-solution | **PASS** | 2 | 20480000 | 2.78 |
-| poiseuille | exact-solution | **PASS** | 3 | 3840000 | 0.85 |
-| taylor_green | exact-solution | **PASS** | 2 | 8192000 | 0.07 |
-| cavity_ghia_100 | literature-benchmark | **PASS** | 2 | 5242880000 | 28.48 |
-| cylinder_re100 | literature-benchmark | **PASS** | 3 | 32400000000 | 157.36 |
-| stokes_sphere | exact-solution | **PASS** | 1 | 15728640000 | 76.49 |
-| tesla_valve | experimental | **PASS** | 1 | 245760000 | 57.64 |
-| porous_kozeny | experimental | **PASS** | 1 | 4423680000 | 29.83 |
+| couette | analytic | **PASS** | 2 | 20480000 | 2.78 |
+| poiseuille | analytic | **PASS** | 3 | 3840000 | 0.85 |
+| taylor_green | analytic | **PASS** | 2 | 8192000 | 0.07 |
+| cavity_ghia_100 | benchmark | **PASS** | 2 | 5242880000 | 28.48 |
+| cylinder_re100 | benchmark | **PASS** | 3 | 32400000000 | 157.36 |
+| stokes_sphere | benchmark | **PASS** | 1 | 15728640000 | 76.49 |
+| tesla_valve | qualitative | **PASS** | 1 | 245760000 | 57.64 |
+| porous_kozeny | benchmark | **PASS** | 1 | 4423680000 | 29.83 |
 
 ## Assertions
 
