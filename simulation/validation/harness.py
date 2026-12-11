@@ -485,7 +485,7 @@ def render_markdown(report: ValidationReport, *, json_path: str = "validation.js
         "",
         "```sh",
         "cd simulation",
-        "python -m validation.run_all",
+        "python -m validation.run_all --md ../VALIDATION.md",
         "```",
         "",
     ]

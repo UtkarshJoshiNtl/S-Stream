@@ -54,5 +54,5 @@ Read this with the category/tier/tolerance in mind:
 
 ```sh
 cd simulation
-python -m validation.run_all
+python -m validation.run_all --md ../VALIDATION.md
 ```
