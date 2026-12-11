@@ -55,13 +55,6 @@ The run exports data files (SI units) that can be opened in ParaView or Python:
 ## Visualizing output
 
 The `.npz` files are plain NumPy arrays, so you can plot them with matplotlib or load them in ParaView.
-For the cylinder Re=20 example (`output/cylinder_re20/`), the most useful plots are:
-
-- `force_history.png` (Cd/Cl vs step) — first check: shows convergence and the drag value to compare.
-- `streamlines.png` / `wake_zoom.png` — shows the steady attached recirculation behind the cylinder (expected at Re=20).
-- `cp.png` — pressure coefficient field (stagnation/suction pattern).
-- `fields_overview.png` — speed, vorticity, dye side by side.
-- `centerline_velocity.png` — wake deficit along the centerline.
 
 Example (load a field):
 
@@ -108,7 +101,6 @@ python -m validation.run_all --quick
 - Low-Reynolds-number, laminar flow only (BGK collision, weakly compressible LBM).
 - Staircase (voxelized) geometry. Curved boundaries are first-order.
 - No turbulence model, no MRT/TRT, no adaptive mesh refinement.
-- No mesh import and no built-in GUI/visualization.
 
 ## License
 
@@ -122,8 +114,6 @@ MIT. See [LICENSE](LICENSE).
 
 ## Deferred / TODO
 
-- [ ] Add one grid-convergence table/plot to the README (analytic case).
-- [ ] Better curved-boundary handling (or quantify error more clearly).
 - [ ] MRT/TRT collision option.
 - [ ] Simple visualization/export workflow examples (ParaView/Python).
 - [ ] More careful benchmark setup (blockage/domain effects) where needed.
